@@ -15,6 +15,9 @@ describe("parseReward", () => {
     ["Orb of Transmutation x5", 5, "Orb of Transmutation"],
     ["Orb of Transmutation", null, "Orb of Transmutation"],
     ["Ixchel's Torment", null, "Ixchel's Torment"],
+    // from pictures of the game, with some runes in front of the name
+    ["be (57) 11 [8H HES IX Masterwork Rune", 1, "Masterwork Rune"],
+    ["GEIR | EA 3x Chaos Orb", 3, "Chaos Orb"],
   ])("reads the quantity of %s", (line, quantity, name) => {
     expect(parseReward(line)).toMatchObject({ quantity, name });
   });

@@ -28,6 +28,11 @@ const LEADING_QUANTITY = new RegExp(
   `^[^\\p{L}\\d|]*(?:(?=\\D{0,2}\\d)([${DIGITS}]{1,3})\\s?[xX×]\\s*|([${DIGITS}]{1,3})\\s?[xX×]\\s+)(?=\\S)`,
   "u",
 );
+// Runes that are close to the name are read as well, as a few odd characters
+const LATER_QUANTITY = new RegExp(
+  `^.*\\s([${DIGITS}]{1,3})[xX×]\\s+(?=\\p{L})`,
+  "u",
+);
 const TRAILING_QUANTITY = new RegExp(
   `\\s(?:[xX×]\\s?([${DIGITS}]{1,3})|\\(([${DIGITS}]{1,3})\\))$`,
   "u",
@@ -43,7 +48,7 @@ export function parseReward(line: string): RewardText {
   let name = line.trim();
   let quantity: number | null = null;
 
-  const leading = LEADING_QUANTITY.exec(name);
+  const leading = LEADING_QUANTITY.exec(name) ?? LATER_QUANTITY.exec(name);
   const trailing = leading ? null : TRAILING_QUANTITY.exec(name);
   if (leading) {
     quantity = readNumber(leading[1] ?? leading[2]);
