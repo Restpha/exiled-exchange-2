@@ -77,9 +77,16 @@
     </div>
     <div class="mb-1 text-lg">{{ t(":taken_title") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":taken_help") }}</div>
-    <ui-checkbox v-model="readClientLog" class="mb-8">{{
-      t(":read_log")
-    }}</ui-checkbox>
+    <ui-checkbox v-model="readClientLog">{{ t(":read_log") }}</ui-checkbox>
+    <div class="mb-8 mt-1 break-all text-gray-500">
+      <template v-if="readClientLog && isLogRead">
+        <div v-if="!logFile" class="text-red-400">{{ t(":log_missing") }}</div>
+        <template v-else>
+          <div>{{ t(":log_file", [logFile]) }}</div>
+          <div>{{ t(zoneSeed ? ":log_map_known" : ":log_map_unknown") }}</div>
+        </template>
+      </template>
+    </div>
     <div class="mb-1 text-lg">{{ t(":rumours") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":rumours_help") }}</div>
     <div class="flex flex-wrap gap-1">
@@ -132,6 +139,8 @@ export default {
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { AppConfig } from "@/web/Config";
+import { useClientLog } from "@/web/client-log/client-log";
 import { useI18nNs } from "@/web/i18n";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import UiRadio from "@/web/ui/UiRadio.vue";
@@ -200,6 +209,9 @@ const pointed = ref<string | null>(null);
 const pointedRumour = ref<string | null>(null);
 
 const readClientLog = configModelValue(() => props.config, "readClientLog");
+/** as saved, while the one above can be changed but not saved yet */
+const isLogRead = computed(() => AppConfig().readClientLog);
+const { logFile, zoneSeed } = useClientLog();
 
 const profile = computed(
   () => widget.value.runeProfiles[widget.value.runeProfile],

@@ -88,6 +88,7 @@ export type IpcEvent =
   | IpcSaveConfig
   | IpcUpdaterState
   | IpcGameLog
+  | IpcGameLogFile
   | IpcClientIsActive
   | IpcLogEntry
   | IpcHostConfig
@@ -218,6 +219,14 @@ type IpcGameLog = Event<
   "MAIN->CLIENT::game-log",
   {
     lines: string[];
+  }
+>;
+
+type IpcGameLogFile = Event<
+  "MAIN->CLIENT::game-log-file",
+  {
+    /** null if the log is not read */
+    path: string | null;
   }
 >;
 
