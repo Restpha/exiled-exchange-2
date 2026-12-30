@@ -77,6 +77,16 @@ pip install pillow
 python dataParser/src/make_item_art.py
 ```
 
+# How to release this fork
+
+1. Raise the number at the end of `release/VERSION`, such as `1.0.105-er.2`. The
+   first part is the version of Exiled Exchange 2 below it.
+2. Write what is new in `release/NOTES.md`, which becomes the text of the release.
+3. Merge to `master`. `.github/workflows/release.yml` builds the portable `.exe`
+   and publishes it when the version has no tag yet.
+
+The steps below are those of the original project.
+
 # How to release a build
 
 1. Commit all changes
