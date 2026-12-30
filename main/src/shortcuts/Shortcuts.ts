@@ -15,6 +15,7 @@ import type { OverlayWindow } from "../windowing/OverlayWindow";
 import type { GameWindow } from "../windowing/GameWindow";
 import type { GameConfig } from "../host-files/GameConfig";
 import type { ServerEvents } from "../server";
+import type { ScreenReader } from "../windowing/ScreenReader";
 
 type UiohookKeyT = keyof typeof UiohookKey;
 const UiohookToName = Object.fromEntries(
@@ -34,6 +35,7 @@ export class Shortcuts {
     poeWindow: GameWindow,
     gameConfig: GameConfig,
     server: ServerEvents,
+    screenReader: ScreenReader,
   ) {
     const ocrWorker = await OcrWorker.create();
     const shortcuts = new Shortcuts(
@@ -43,6 +45,7 @@ export class Shortcuts {
       gameConfig,
       server,
       ocrWorker,
+      screenReader,
     );
     return shortcuts;
   }
@@ -54,6 +57,7 @@ export class Shortcuts {
     private gameConfig: GameConfig,
     private server: ServerEvents,
     private ocrWorker: OcrWorker,
+    private screenReader: ScreenReader,
   ) {
     this.areaTracker = new WidgetAreaTracker(server, overlay);
     this.clipboard = new HostClipboard(logger);
@@ -194,6 +198,9 @@ export class Shortcuts {
           } else if (entry.action.type === "paste-in-chat") {
             typeInChat(entry.action.text, entry.action.send, this.clipboard);
           } else if (entry.action.type === "trigger-event") {
+            if (entry.action.target.startsWith("screen-prices:")) {
+              this.screenReader.allowOnce();
+            }
             this.server.sendEventTo("broadcast", {
               name: "MAIN->CLIENT::widget-action",
               payload: { target: entry.action.target },

@@ -16,6 +16,7 @@ import { GameLogWatcher } from "./host-files/GameLogWatcher";
 import { HttpProxy } from "./proxy";
 import { installExtension, VUEJS_DEVTOOLS } from "electron-devtools-installer";
 import { FileWriter } from "./host-files/FileWriter";
+import { ScreenReader } from "./windowing/ScreenReader";
 
 if (!app.requestSingleInstanceLock()) {
   app.exit();
@@ -94,12 +95,14 @@ let tray: AppTray;
         const overlay = new OverlayWindow(eventPipe, logger, poeWindow);
         // eslint-disable-next-line no-new
         new OverlayVisibility(eventPipe, overlay, gameConfig);
+        const screenReader = new ScreenReader(eventPipe, logger, poeWindow);
         const shortcuts = await Shortcuts.create(
           logger,
           overlay,
           poeWindow,
           gameConfig,
           eventPipe,
+          screenReader,
         );
         eventPipe.onEventAnyClient(
           "CLIENT->MAIN::update-host-config",
@@ -116,6 +119,7 @@ let tray: AppTray;
               cfg.restoreClipboard,
               cfg.language,
             );
+            screenReader.updateOptions(cfg.windowTitle);
             shortcuts.updateDelay(cfg.initialDelay);
             gameLogWatcher.restart(cfg.clientLog ?? "", cfg.readClientLog);
             gameConfig.readConfig(cfg.gameConfig ?? "");

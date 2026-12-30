@@ -82,6 +82,8 @@ export type IpcEvent =
   | IpcOverlayRenderState
   | IpcHideExclusiveWidget
   | IpcTrackArea
+  | IpcWatchInput
+  | IpcGameInput
   // events used by any type of Client:
   | IpcSaveConfig
   | IpcUpdaterState
@@ -140,6 +142,17 @@ type IpcTrackArea = Event<
     area: { x: number; y: number; width: number; height: number };
     dpr: number;
   }
+>;
+
+/** Asks for `game-input` events while something is shown over the game. */
+type IpcWatchInput = Event<"OVERLAY->MAIN::watch-input", { enabled: boolean }>;
+
+type IpcGameInput = Event<
+  "MAIN->OVERLAY::game-input",
+  | { type: "key"; key: string }
+  | { type: "wheel" }
+  /** as shares of the game window */
+  | { type: "click"; x: number; y: number }
 >;
 
 type IpcHostConfig = Event<"CLIENT->MAIN::update-host-config", HostConfig>;

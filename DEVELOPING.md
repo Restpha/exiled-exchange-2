@@ -50,6 +50,33 @@ npm run build
 CSC_NAME="Certificate name in Keychain" npm run package
 ```
 
+# Prices of Expedition rewards and Ritual favours
+
+`renderer/src/web/screen-prices` reads the game window after a key press (F6
+and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
+
+- Expedition: finds the rows of the "Runeshape Combinations" panel, reads their
+  text with tesseract.js, and looks up the name in the game data. It reads them
+  again after the user scrolled the list.
+  A rune in a gold frame gets its name from `runeshapes.json`, the list of
+  recipes by Endre-Tonnessen (MIT, the license is in the file), because a reward
+  always has the same runes. Update it when the game changes its recipes.
+  A click on a reward remembers its runes until the next map.
+- Rumours: without such a panel, the same key looks for the paper of the
+  "Uncharted Waters" panel on the Atlas and reads its lines. `rumours.ts` has all
+  rumours, their ratings, and what they can drop.
+- Ritual: finds the grid of the "Favours" window by its lines, and compares what
+  is in it with the art of all uniques and omens in
+  `renderer/public/data/item-art.dat`.
+
+Make that file again after an update of the game data that adds uniques or
+omens. Until then, the app downloads the art that is missing from the CDN.
+
+```shell
+pip install pillow
+python dataParser/src/make_item_art.py
+```
+
 # How to release a build
 
 1. Commit all changes

@@ -5,6 +5,14 @@
 [![GitHub commits since latest release (branch)](https://img.shields.io/github/commits-since/kvan7/exiled-exchange-2/latest/dev?style=plastic)](https://github.com/Kvan7/Exiled-Exchange-2/commits/dev/)
 [![Translation status](https://translate.codeberg.org/widget/exiled-exchange-2/svg-badge.svg)](https://translate.codeberg.org/engage/exiled-exchange-2/)
 
+> **Unofficial fork** of [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) that adds in-game help for Expedition and Ritual. Please do not report problems of this fork to the original project.
+>
+> - **F6, Expedition:** prices of the "Runeshape Combinations" rewards, the runes in a gold frame, and the runes already taken.
+> - **F6, Atlas:** what each logbook rumour of the "Uncharted Waters" panel stands for.
+> - **F7, Ritual:** colored frames around the valuable uniques and omens.
+>
+> See [Sources of this fork](#sources-of-this-fork) for all projects and sites behind it. The rest of this page comes from the original project.
+
 Path of Exile 2 overlay program for price checking items, among many other loved features.
 
 Fork of [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade).
@@ -46,5 +54,32 @@ See [DEVELOPING.md](./DEVELOPING.md)
 - [RePoE](https://github.com/brather1ng/RePoE)
 - [poeprices.info](https://www.poeprices.info/)
 - [poe.ninja](https://poe.ninja/)
+
+### Sources of this fork
+
+Reused, with its license:
+
+- [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) by Kvan7 (MIT), itself a fork of [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) by SnosMe (MIT): the whole app
+- [Exiled-Exchange-2-Expedition-Checker](https://github.com/Endre-Tonnessen/Exiled-Exchange-2-Expedition-Checker) by Endre-Tonnessen (MIT): the table of Runeshape recipes and the texts of the runes
+- [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0): reads the text on the screen
+
+Ideas only, no code copied:
+
+- [Kalandra](https://github.com/davidcristian/Kalandra) by davidcristian: one key press reads the Expedition or Ritual window
+- [poe2pricer](https://github.com/saxe78/poe2pricer) by saxe78: how the Expedition list and the rumour panel behave
+- [RuneshapePriceChecker](https://github.com/Barragek0/RuneshapePriceChecker) by Barragek0: prices next to the Runeshape rewards
+
+Prices:
+
+- [poe.ninja](https://poe.ninja/)
+- [poe2scout](https://poe2scout.com/)
+
+Game data and ratings:
+
+- [poe2db](https://poe2db.tw/): [Runeshape Combinations](https://poe2db.tw/Runeshape_Combinations), [Island Rumours](https://poe2db.tw/us/Island_Rumours), and what the bosses drop
+- Fubgun's Expedition guide: the default ratings of the runes, and part of those of the rumours
+- Guides compared for the ratings of the rumours: [Conquest Capped](https://conquestcapped.com/guides/path-of-exile-2/expedition-tier-list/), [allthings.how](https://allthings.how/path-of-exile-2-island-rumours/), buildexile.ru, raidrelay.com and cfnboost.com
+
+This fork is not affiliated with these projects and sites, nor with Grinding Gear Games.
 
 ![graph](https://i.imgur.com/MATqhv7.png)

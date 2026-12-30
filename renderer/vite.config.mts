@@ -9,6 +9,15 @@ export default defineConfig({
     target: "esnext",
     assetsInlineLimit: 0,
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // the text recognition looks for this exact file name
+        assetFileNames: (asset) =>
+          asset.name === "eng.traineddata.gz"
+            ? "assets/eng.traineddata.gz"
+            : "assets/[name]-[hash][extname]",
+      },
+    },
   },
   optimizeDeps: {
     esbuildOptions: { target: "esnext" },

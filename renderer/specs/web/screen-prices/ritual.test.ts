@@ -1,0 +1,185 @@
+import fs from "fs";
+import path from "path";
+import { gunzipSync } from "zlib";
+import { beforeAll, describe, expect, it } from "vitest";
+import { artPath, readArtFile } from "@/web/screen-prices/art-library";
+import {
+  ART_CELL,
+  recognizeItems,
+  type ItemArt,
+} from "@/web/screen-prices/item-art";
+import type { Pixels } from "@/web/screen-prices/pixels";
+import {
+  findRitualGrid,
+  RITUAL_COLUMNS,
+  RITUAL_ROWS,
+  type Grid,
+} from "@/web/screen-prices/ritual-window";
+
+const OMEN = "2DItems/Currency/Omens/VoodooOmens2Purple";
+
+let file: Uint8Array;
+let art: ItemArt[];
+
+beforeAll(() => {
+  file = new Uint8Array(
+    gunzipSync(
+      fs.readFileSync(
+        path.resolve(__dirname, "../../../public/data/item-art.dat"),
+      ),
+    ),
+  );
+  art = readArtFile(file);
+});
+
+/** Returns the picture of an item as it is in the file, and its size. */
+function rawArt(name: string) {
+  let at = 4 + new DataView(file.buffer, file.byteOffset).getUint32(0, true);
+  const list = JSON.parse(new TextDecoder().decode(file.subarray(4, at)));
+  for (const item of list as Array<{ art: string; w: number; h: number }>) {
+    const size = item.w * item.h * ART_CELL * ART_CELL * 4;
+    if (item.art === name)
+      return { ...item, rgba: file.subarray(at, at + size) };
+    at += size;
+  }
+  throw new Error(`No art for ${name}`);
+}
+
+/** Draws a game window, with the lines and the items of the Ritual window. */
+function drawWindow(
+  width: number,
+  height: number,
+  items: Array<{
+    art: string;
+    x: number;
+    y: number;
+    dark?: boolean;
+    gray?: boolean;
+  }>,
+): { image: Pixels; grid: Grid } {
+  const image: Pixels = {
+    width,
+    height,
+    data: new Uint8ClampedArray(width * height * 4).fill(12),
+  };
+  const put = (x: number, y: number, color: number[]) => {
+    color.forEach((value, c) => (image.data[(y * width + x) * 4 + c] = value));
+  };
+  const cell = (54.84 / 1124) * height;
+  const grid = {
+    left:
+      Math.round(width / 2 - (8 / 9) * height + (319.6 / 1124) * height) + 3,
+    top: Math.round((278 / 1124) * height) - 2,
+    cell,
+  };
+  for (const item of items) {
+    const { w, h, rgba } = rawArt(item.art);
+    const light = item.dark ? 0.35 : item.gray ? 0.6 : 1;
+    for (let y = 0; y < Math.floor(h * cell); y++) {
+      for (let x = 0; x < Math.floor(w * cell); x++) {
+        const from =
+          (Math.floor((y / cell) * ART_CELL) * w * ART_CELL +
+            Math.floor((x / cell) * ART_CELL)) *
+          4;
+        const alpha = rgba[from + 3] / 255;
+        const ground = item.dark ? [45, 5, 5] : [5, 5, 45];
+        put(
+          Math.round(grid.left + item.x * cell) + x,
+          Math.round(grid.top + item.y * cell) + y,
+          ground.map((g, c) => {
+            const color = item.gray
+              ? rgba[from] * 0.299 +
+                rgba[from + 1] * 0.587 +
+                rgba[from + 2] * 0.114
+              : rgba[from + c];
+            return g * (1 - alpha) + color * alpha * light;
+          }),
+        );
+      }
+    }
+  }
+  const line = [70, 58, 40];
+  for (let i = 0; i <= RITUAL_COLUMNS; i++) {
+    for (let y = 0; y < RITUAL_ROWS * cell; y++) {
+      put(Math.round(grid.left + i * cell), Math.round(grid.top + y), line);
+    }
+  }
+  for (let i = 0; i <= RITUAL_ROWS; i++) {
+    for (let x = 0; x < RITUAL_COLUMNS * cell; x++) {
+      put(Math.round(grid.left + x), Math.round(grid.top + i * cell), line);
+    }
+  }
+  return { image, grid };
+}
+
+describe("Ritual window", () => {
+  it.each([
+    [1920, 1080],
+    [2560, 1440],
+    [3440, 1440],
+  ])("finds the grid and the items at %i x %i", (width, height) => {
+    const large = art.find((item) => item.w === 2 && item.h === 4)!.art;
+    const { image, grid } = drawWindow(width, height, [
+      { art: OMEN, x: 0, y: 0 },
+      { art: large, x: 1, y: 0 },
+      { art: OMEN, x: 11, y: 9, dark: true },
+    ]);
+
+    const found = findRitualGrid(image)!;
+    expect(Math.abs(found.left - grid.left)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(found.top - grid.top)).toBeLessThanOrEqual(1.5);
+
+    const items = recognizeItems(image, found, art);
+    expect(items).toHaveLength(3);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        { x: 0, y: 0, w: 1, h: 1, arts: [OMEN] },
+        { x: 1, y: 0, w: 2, h: 4, arts: [large] },
+        { x: 11, y: 9, w: 1, h: 1, arts: [OMEN] },
+      ]),
+    );
+  });
+
+  it("finds items that the game shows in gray", () => {
+    const omens = "2DItems/Currency/Omens/";
+    const armour = art.find((item) => item.art.endsWith("/KaomsHeart"))!.art;
+    const { image } = drawWindow(1920, 1080, [
+      { art: armour, x: 0, y: 0, gray: true },
+      { art: `${omens}OmenGambleNoGoldCost`, x: 4, y: 0, gray: true },
+      { art: `${omens}VoodooOmens3Red`, x: 6, y: 0, gray: true },
+    ]);
+    const items = recognizeItems(image, findRitualGrid(image)!, art);
+    expect(items).toHaveLength(3);
+    const at = (x: number) => items.find((item) => item.x === x)!;
+    expect(at(0)).toMatchObject({ w: 2, h: 3, arts: [armour] });
+    expect(at(4).arts).toEqual([`${omens}OmenGambleNoGoldCost`]);
+    // These two have the same shape, and only another color
+    expect([...at(6).arts].sort()).toEqual([
+      `${omens}VoodooOmens3Purple`,
+      `${omens}VoodooOmens3Red`,
+    ]);
+  });
+
+  it("does not name an item without known art", () => {
+    const { image } = drawWindow(1920, 1080, [{ art: OMEN, x: 4, y: 2 }]);
+    const others = art.filter((item) => item.art !== OMEN);
+    expect(recognizeItems(image, findRitualGrid(image)!, others)).toEqual([
+      { x: 4, y: 2, w: 1, h: 1, arts: [] },
+    ]);
+  });
+
+  it("finds no grid in another picture", () => {
+    const data = new Uint8ClampedArray(1920 * 1080 * 4).map(
+      (_, i) => (i * 7919) % 251,
+    );
+    expect(findRitualGrid({ width: 1920, height: 1080, data })).toBeNull();
+  });
+});
+
+it("artPath", () => {
+  const encoded = btoa(JSON.stringify([25, 14, { f: OMEN, scale: 1 }]));
+  expect(
+    artPath(`https://web.poecdn.com/gen/image/${encoded}/abc/Omen.png`),
+  ).toBe(OMEN);
+  expect(artPath("%NOT_FOUND%")).toBeNull();
+});
