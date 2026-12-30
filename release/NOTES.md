@@ -1,6 +1,9 @@
 ## Corrections
 
-- **Ritual :** le curseur de la souris au-dessus d'une case vide n'est plus pris pour un objet inconnu (« ? »).
+- **Touche pour oublier les runes prises :** elle suit maintenant la touche Expedition. Si tu utilises F7 pour l'Expedition, c'est Maj + F7. Avant, elle restait sur Maj + F6.
+- **Oubli automatique :** les runes prises sont oubliées après 4 minutes sans afficher de liste, au lieu de 20.
+- **Oubli à chaque nouvelle map :** avec « Lire le journal du jeu », l'application cherche maintenant le journal sur tous les disques, et dans toutes les bibliothèques Steam. Avant, elle ne regardait que dans deux dossiers du disque C.
+- **Réglages :** sous « Lire le journal du jeu », tu vois quel journal est lu, ou un message rouge s'il est introuvable.
 
 ## Installation
 

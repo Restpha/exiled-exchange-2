@@ -17,6 +17,10 @@ export const useClientLog = createGlobalState(() => {
   const zoneSeed = shallowRef<number>(0);
   const playerLevel = shallowRef<number>(1);
   const lastCharacter = shallowRef<string>("");
+  const logFile = shallowRef<string | null>(null);
+  Host.onEvent("MAIN->CLIENT::game-log-file", (e) => {
+    logFile.value = e.path;
+  });
   let gameStartMillis = 0;
   let logParseVersion = 0; // UPDATE ME IF GAME LOG FORMAT CHANGES, so the default is correct for current game version
 
@@ -96,6 +100,7 @@ export const useClientLog = createGlobalState(() => {
     areaLevel: readonly(areaLevel),
     zoneName: readonly(zoneName),
     zoneSeed: readonly(zoneSeed),
+    logFile: readonly(logFile),
     setPlayerLevel,
     testOnlyResetGameMillis,
   };

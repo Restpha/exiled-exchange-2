@@ -30,6 +30,8 @@ export interface ScreenPricesWidget extends Widget {
   runeProfile: number;
   /** forgets the runes that were taken */
   resetRunesKey: string | null;
+  /** whether the key above was matched with a changed expeditionKey */
+  isResetKeyMatched: boolean;
   /** those that differ from the ratings in `rumours.ts` */
   rumourRatings: Record<string, RuneRating | undefined>;
 }
@@ -37,6 +39,12 @@ export interface ScreenPricesWidget extends Widget {
 export const EXPEDITION_TARGET = "screen-prices:expedition";
 export const RITUAL_TARGET = "screen-prices:ritual";
 export const RESET_RUNES_TARGET = "screen-prices:reset-runes";
+
+/** "Shift" and the key for the Expedition, unless that has "Shift" and such. */
+export function resetKeyFor(expeditionKey: string | null): string | null {
+  if (!expeditionKey || expeditionKey.includes("+")) return null;
+  return `Shift + ${expeditionKey}`;
+}
 
 export function defaultTiers(): PriceTier[] {
   return [

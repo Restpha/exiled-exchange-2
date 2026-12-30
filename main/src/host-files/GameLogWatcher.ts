@@ -2,6 +2,7 @@ import { promises as fs, watchFile, unwatchFile } from "fs";
 import path from "path";
 import { app } from "electron";
 import { guessFileLocation } from "./utils";
+import { findGameLog } from "./find-game-log";
 import { ServerEvents } from "../server";
 import { Logger } from "../RemoteLogger";
 import { FileWriter } from "./FileWriter";
@@ -69,6 +70,14 @@ export class GameLogWatcher {
   }
 
   async restart(logFile: string, readLog: boolean) {
+    await this.open(logFile, readLog);
+    this.server.sendEventTo("broadcast", {
+      name: "MAIN->CLIENT::game-log-file",
+      payload: { path: this.actualPath },
+    });
+  }
+
+  private async open(logFile: string, readLog: boolean) {
     if (!readLog) {
       this.logger.write("info [GameLogWatcher] disabled");
       if (this._state) {
@@ -76,6 +85,7 @@ export class GameLogWatcher {
         await this._state.file.close();
         this._state = null;
       }
+      this._wantedPath = null;
       return;
     }
 
@@ -91,7 +101,12 @@ export class GameLogWatcher {
     }
 
     if (!logFile.length) {
-      const guessedPath = await guessFileLocation(POSSIBLE_PATH);
+      const guessedPath =
+        process.platform === "win32"
+          ? ((await findGameLog()) ?? undefined)
+          : await guessFileLocation(POSSIBLE_PATH);
+      // The setting changed in the meantime
+      if (this._wantedPath !== "") return;
       if (guessedPath) {
         logFile = guessedPath;
       } else {

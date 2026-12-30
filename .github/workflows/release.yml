@@ -55,6 +55,9 @@ jobs:
         node-version: 24
     - run: npm ci
       working-directory: ./renderer
+    # It only runs on Windows
+    - run: npx vitest run specs/web/screen-prices/find-game-log.test.ts
+      working-directory: ./renderer
     - run: npm run build
       working-directory: ./renderer
     - run: npm ci

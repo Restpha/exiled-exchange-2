@@ -13,6 +13,7 @@ import {
   defaultTiers,
   EXPEDITION_TARGET,
   RESET_RUNES_TARGET,
+  resetKeyFor,
   RITUAL_TARGET,
   type ScreenPricesWidget,
 } from "./screen-prices/widget";
@@ -754,9 +755,15 @@ function upgradeConfig(_config: Config): Config {
     w.runeProfiles ??= [defaultRuneProfile()];
     w.runeProfile ??= 0;
     w.rumourRatings ??= {};
-    if (w.resetRunesKey === undefined) {
-      const isUsed = JSON.stringify(config).includes('"Shift + F6"');
-      w.resetRunesKey = isUsed ? null : "Shift + F6";
+    // It was always "Shift + F6" at first, also with another expeditionKey
+    if (!w.isResetKeyMatched) {
+      if (w.resetRunesKey === undefined || w.resetRunesKey === "Shift + F6") {
+        const key = resetKeyFor(w.expeditionKey) ?? "Shift + F6";
+        w.resetRunesKey = null;
+        const isUsed = JSON.stringify(config).includes(`"${key}"`);
+        w.resetRunesKey = isUsed ? null : key;
+      }
+      w.isResetKeyMatched = true;
     }
   }
 

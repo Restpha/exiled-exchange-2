@@ -6,6 +6,7 @@ import {
 } from "@/web/screen-prices/rumour-panel";
 import { findRumour, RUMOURS } from "@/web/screen-prices/rumours";
 import { TakenRunes } from "@/web/screen-prices/taken-runes";
+import { resetKeyFor } from "@/web/screen-prices/widget";
 import en from "../../../public/data/en/app_i18n.json";
 import fr from "../../../public/data/fr/app_i18n.json";
 
@@ -117,5 +118,22 @@ describe("TakenRunes", () => {
     taken.take(0, first, ["oath"], 0);
     expect(taken.get(0, 60_000)).toEqual(["oath"]);
     expect(taken.get(0, 60 * 60_000)).toEqual([]);
+  });
+
+  it("keeps them from one Remnant to the next, not until the next map", () => {
+    const taken = new TakenRunes();
+    taken.take(0, first, ["oath"], 0);
+    expect(taken.get(0, 3 * 60_000)).toEqual(["oath"]);
+    expect(taken.get(0, 8 * 60_000)).toEqual([]);
+  });
+});
+
+describe("resetKeyFor", () => {
+  it.each([
+    ["F7", "Shift + F7"],
+    ["Ctrl + F7", null],
+    [null, null],
+  ])("goes with the key %s", (key, resetKey) => {
+    expect(resetKeyFor(key)).toBe(resetKey);
   });
 });
