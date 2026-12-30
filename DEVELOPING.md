@@ -82,8 +82,9 @@ python dataParser/src/make_item_art.py
 1. Raise the number at the end of `release/VERSION`, such as `1.0.105-er.2`. The
    first part is the version of Exiled Exchange 2 below it.
 2. Write what is new in `release/NOTES.md`, which becomes the text of the release.
-3. Merge to `master`. `.github/workflows/release.yml` builds the portable `.exe`
-   and publishes it when the version has no tag yet.
+3. Merge to `master`. `.github/workflows/release.yml` builds the installer
+   and the portable `.exe`, and publishes them when the version has no tag yet.
+   Installed apps then update themselves.
 
 The steps below are those of the original project.
 

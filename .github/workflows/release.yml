@@ -1,35 +1,40 @@
 name: Release
 
-# Publishes the portable .exe when release/VERSION has a version without a tag.
+# Publishes the installer and the portable .exe when release/VERSION has a version
+# without a tag. A pull request that changes the release only builds them.
 on:
   push:
     branches:
       - 'master'
+  pull_request:
+    paths:
+      - 'release/**'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
-concurrency: release
+concurrency: release-${{ github.ref }}
 
 permissions:
   contents: read
 
 jobs:
   check:
-    if: ${{ github.ref == 'refs/heads/master' }}
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
       is-new: ${{ steps.version.outputs.is-new }}
     steps:
     - uses: actions/checkout@v6
     - id: version
       run: |
-        tag="v$(tr -d '[:space:]' < release/VERSION)"
-        [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-er\.[0-9]+$ ]] || { echo "Bad version: $tag"; exit 1; }
-        found=$(git ls-remote origin "refs/tags/$tag")
+        version="$(tr -d '[:space:]' < release/VERSION)"
+        [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-er\.[0-9]+$ ]] || { echo "Bad version: $version"; exit 1; }
+        found=$(git ls-remote origin "refs/tags/v$version")
         if [ -n "$found" ]; then is_new=false; else is_new=true; fi
-        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "is-new=$is_new" >> "$GITHUB_OUTPUT"
-        echo "$tag, new: $is_new"
+        echo "$version, new: $is_new"
 
   release:
     needs: check
@@ -37,6 +42,9 @@ jobs:
     runs-on: windows-2025
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      NAME: Exiled-Exchange-2-Expedition-Ritual
     defaults:
       run:
         shell: bash
@@ -53,14 +61,27 @@ jobs:
       working-directory: ./main
     - run: npm run build
       working-directory: ./main
-    - run: npm run package -- --win portable -p never
+    # The updater of the app compares this version with the tags of the releases.
+    # The names without spaces are needed, because GitHub changes those.
+    - run: >-
+        npm run package -- --win nsis portable -p never
+        "-c.extraMetadata.version=$VERSION"
+        "-c.nsis.artifactName=$NAME-Setup.\${ext}"
+        "-c.portable.artifactName=$NAME-portable.\${ext}"
       working-directory: ./main
+    - name: Check the files
+      working-directory: ./main/dist
+      run: |
+        rm -f builder-debug.yml builder-effective-config.yaml
+        cat ./*.yml win-unpacked/resources/app-update.yml
+        grep -q "^version: $VERSION\$" ./*.yml
+        grep -q "^path: $NAME-Setup.exe\$" ./*.yml
+        grep -q "^repo: ${GITHUB_REPOSITORY#*/}\$" win-unpacked/resources/app-update.yml
+        ls -l "$NAME-Setup.exe" "$NAME-Setup.exe.blockmap" "$NAME-portable.exe"
     - name: Publish
+      if: ${{ github.ref == 'refs/heads/master' }}
+      working-directory: ./main/dist
       env:
         GH_TOKEN: ${{ github.token }}
-        TAG: ${{ needs.check.outputs.tag }}
       run: |
-        exe="Exiled-Exchange-2-Expedition-Ritual-portable.exe"
-        mv main/dist/*.exe "$exe"
-        sha256sum "$exe"
-        gh release create "$TAG" "$exe" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file release/NOTES.md --latest
+        gh release create "v$VERSION" "$NAME"-*.exe "$NAME-Setup.exe.blockmap" ./*.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file ../../release/NOTES.md --latest
