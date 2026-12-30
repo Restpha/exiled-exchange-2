@@ -1,0 +1,66 @@
+name: Release
+
+# Publishes the portable .exe when release/VERSION has a version without a tag.
+on:
+  push:
+    branches:
+      - 'master'
+  workflow_dispatch:
+
+concurrency: release
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      is-new: ${{ steps.version.outputs.is-new }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: version
+      run: |
+        tag="v$(tr -d '[:space:]' < release/VERSION)"
+        [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-er\.[0-9]+$ ]] || { echo "Bad version: $tag"; exit 1; }
+        found=$(git ls-remote origin "refs/tags/$tag")
+        if [ -n "$found" ]; then is_new=false; else is_new=true; fi
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        echo "is-new=$is_new" >> "$GITHUB_OUTPUT"
+        echo "$tag, new: $is_new"
+
+  release:
+    needs: check
+    if: ${{ needs.check.outputs.is-new == 'true' }}
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+    - run: npm ci
+      working-directory: ./renderer
+    - run: npm run build
+      working-directory: ./renderer
+    - run: npm ci
+      working-directory: ./main
+    - run: npm run build
+      working-directory: ./main
+    - run: npm run package -- --win portable -p never
+      working-directory: ./main
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ needs.check.outputs.tag }}
+      run: |
+        exe="Exiled-Exchange-2-Expedition-Ritual-portable.exe"
+        mv main/dist/*.exe "$exe"
+        sha256sum "$exe"
+        gh release create "$TAG" "$exe" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes-file release/NOTES.md --latest
