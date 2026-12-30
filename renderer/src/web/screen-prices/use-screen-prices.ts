@@ -34,6 +34,8 @@ import {
 const NOTE_MS = 5000;
 /** The game counts a hotkey that is held down as a new press again and again. */
 const REPEAT_MS = 600;
+/** How long the mouse wheel has to rest before the list is read again. */
+const SCROLL_END_MS = 250;
 
 /** The places are in CSS pixels of the overlay. */
 interface Place {
@@ -49,6 +51,13 @@ export interface Mark extends Place {
   isBest?: boolean;
 }
 
+/** The best reward of a list, of which only a part is on the screen. */
+interface BestReward {
+  text: string;
+  color: string | null;
+  value: number;
+}
+
 type Shown =
   | { type: "expedition"; marks: Mark[] }
   | { type: "ritual"; marks: Mark[]; window: Place };
@@ -59,6 +68,10 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
 
   const shown = shallowRef<Shown | null>(null);
   const note = shallowRef<string | null>(null);
+  /** From the hotkey on, until something other than scrolling hides it. */
+  const isFollowing = shallowRef(false);
+  const best = shallowRef<BestReward | null>(null);
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
   let lastRun = 0;
   let lastPress = -Infinity;
@@ -73,8 +86,20 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
 
   function hide() {
     lastRun += 1; // a run that did not end yet shows nothing
+    clearTimeout(scrollTimer);
+    isFollowing.value = false;
+    best.value = null;
     shown.value = null;
     note.value = null;
+  }
+
+  function followScroll() {
+    lastRun += 1;
+    shown.value = null;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      read("expedition", true);
+    }, SCROLL_END_MS);
   }
 
   const priceOf: PriceOf = (query) => {
@@ -92,13 +117,16 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     return max > min * 1.05 ? `${text(min)} – ${text(max)}` : text(max);
   }
 
-  async function run(target: string) {
-    const isRitual = target === RITUAL_TARGET;
-    const type = isRitual ? "ritual" : "expedition";
-    const wasShown = shown.value?.type === type;
+  function toggle(type: Shown["type"]) {
+    const current = isFollowing.value ? "expedition" : shown.value?.type;
     hide();
-    if (wasShown) return;
+    if (current === type) return;
+    isFollowing.value = type === "expedition";
+    read(type, false);
+  }
 
+  async function read(type: Shown["type"], isScrolled: boolean) {
+    const isRitual = type === "ritual";
     const id = lastRun;
     let result: Shown | string;
     try {
@@ -110,20 +138,26 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       if (!hasPrices) {
         result = t("screen_prices.no_prices");
       } else {
-        result = art ? readRitual(frame, art) : await readExpedition(frame);
+        result = art
+          ? readRitual(frame, art)
+          : await readExpedition(frame, () => id === lastRun);
       }
     } catch (e) {
       result = t("screen_prices.failed", [(e as Error).message]);
     }
     if (id !== lastRun) return;
     if (typeof result === "string") {
-      showNote(result);
+      hide();
+      if (!isScrolled) showNote(result);
     } else {
       shown.value = result;
     }
   }
 
-  async function readExpedition(frame: GameFrame): Promise<Shown | string> {
+  async function readExpedition(
+    frame: GameFrame,
+    isCurrent: () => boolean,
+  ): Promise<Shown | string> {
     const { client } = frame;
     const area = {
       x: client.x + blackBar(client),
@@ -140,7 +174,9 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const toCss = window.innerHeight / client.height;
 
     const marks: Array<Mark & { value: number }> = [];
+    let bestHere: BestReward | null = null;
     for (const strip of strips) {
+      if (!isCurrent()) break;
       const inFrame = {
         x: strip.x / scale,
         y: strip.y / scale,
@@ -151,25 +187,39 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       if (!name) continue;
       const reward = priceOfReward(await readLine(name), priceOf);
       if (!reward) continue;
-      const { price, isEach } = reward;
-      const text = price ? priceText(price) : t("screen_prices.no_price");
+      const { price, isEach, name: item, count } = reward;
+      const amount = price ? priceText(price) : t("screen_prices.no_price");
+      const text = price && isEach ? t("screen_prices.each", [amount]) : amount;
+      const color = price && tierColor(widget.value.tiers, price.max);
+      const value = price?.max ?? 0;
+      if (value > (bestHere?.value ?? 0)) {
+        const label = isEach ? item : `${count}x ${item}`;
+        bestHere = {
+          text: t("screen_prices.best_seen", [label, text]),
+          color,
+          value,
+        };
+      }
       marks.push({
         left: (area.x - client.x + inFrame.x + inFrame.width) * toCss,
         top: inFrame.y * toCss,
         width: 0,
         height: inFrame.height * toCss,
-        text: price && isEach ? t("screen_prices.each", [text]) : text,
-        color: price && tierColor(widget.value.tiers, price.max),
-        value: price?.max ?? 0,
+        text,
+        color,
+        value,
       });
     }
     if (!marks.length) return t("screen_prices.no_expedition");
-    const best = Math.max(...marks.map((mark) => mark.value));
+    if (isCurrent() && bestHere && bestHere.value > (best.value?.value ?? 0)) {
+      best.value = bestHere;
+    }
+    const highest = best.value?.value ?? 0;
     return {
       type: "expedition",
       marks: marks.map((mark) => ({
         ...mark,
-        isBest: best > 0 && mark.value === best,
+        isBest: highest > 0 && mark.value === highest,
       })),
     };
   }
@@ -230,7 +280,9 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     if (!Host.isElectron) return;
     const isRepeat = performance.now() - lastPress < REPEAT_MS;
     lastPress = performance.now();
-    if (!isRepeat) run(target);
+    if (!isRepeat) {
+      toggle(target === RITUAL_TARGET ? "ritual" : "expedition");
+    }
   });
 
   Host.onEvent("MAIN->OVERLAY::focus-change", (state) => {
@@ -238,32 +290,45 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   });
 
   Host.onEvent("MAIN->OVERLAY::game-input", (input) => {
-    if (!shown.value) return;
+    if (!shown.value && !isFollowing.value) return;
     if (input.type === "key") {
       const { expeditionKey, ritualKey } = widget.value;
       if (input.key === expeditionKey || input.key === ritualKey) return;
-    } else if (input.type === "click" && shown.value.type === "ritual") {
+    } else if (input.type === "click" && shown.value?.type === "ritual") {
       // The items stay in their places until the window closes or is rerolled
       const { left, top, width, height } = shown.value.window;
       const x = input.x * window.innerWidth;
       const y = input.y * window.innerHeight;
       if (x >= left && x < left + width && y >= top && y < top + height) return;
-    } else if (input.type === "wheel" && shown.value.type === "ritual") {
+    } else if (input.type === "wheel") {
+      if (isFollowing.value) followScroll();
       return;
     }
     hide();
   });
 
-  watch(shown, (value) => {
-    Host.sendEvent({
-      name: "OVERLAY->MAIN::watch-input",
-      payload: { enabled: value !== null },
-    });
-  });
+  const isActive = computed(() => shown.value !== null || isFollowing.value);
+  watch(
+    isActive,
+    (enabled) => {
+      Host.sendEvent({
+        name: "OVERLAY->MAIN::watch-input",
+        payload: { enabled },
+      });
+    },
+    { flush: "sync" },
+  );
 
   return {
     shown,
     note,
-    isVisible: computed(() => shown.value !== null || note.value !== null),
+    /** The best reward so far, while it is not among those on the screen. */
+    bestElsewhere: computed(() => {
+      const isHere =
+        shown.value?.type === "expedition" &&
+        shown.value.marks.some((mark) => mark.isBest);
+      return isHere ? null : best.value;
+    }),
+    isVisible: computed(() => isActive.value || note.value !== null),
   };
 }

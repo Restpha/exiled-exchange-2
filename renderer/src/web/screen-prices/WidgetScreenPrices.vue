@@ -24,7 +24,15 @@
         >
       </div>
     </template>
-    <div v-if="note" :class="$style.note" class="widget-default-style">
+    <div
+      v-if="bestElsewhere"
+      :class="$style.note"
+      :style="{ color: bestElsewhere.color ?? undefined }"
+      class="widget-default-style"
+    >
+      <i class="fas fa-star mr-1"></i>{{ bestElsewhere.text }}
+    </div>
+    <div v-else-if="note" :class="$style.note" class="widget-default-style">
       {{ note }}
     </div>
   </div>
@@ -70,7 +78,9 @@ nextTick(() => {
   props.config.wmWants = "hide";
 });
 
-const { shown, note, isVisible } = useScreenPrices(toRef(props, "config"));
+const { shown, note, bestElsewhere, isVisible } = useScreenPrices(
+  toRef(props, "config"),
+);
 
 watch(isVisible, (value) => {
   if (value) {

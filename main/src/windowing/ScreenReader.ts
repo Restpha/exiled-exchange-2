@@ -11,8 +11,9 @@ const KEY_NAMES = Object.fromEntries(
 );
 
 /**
- * Lets the overlay take a picture of the game window, once per key press, and
- * tells it about input in the game while it shows something on top.
+ * Lets the overlay take a picture of the game window, once per key press or turn
+ * of the mouse wheel, and tells it about input in the game while it shows
+ * something on top.
  */
 export class ScreenReader {
   private windowTitle = "";
@@ -59,6 +60,8 @@ export class ScreenReader {
     });
     uIOhook.on("wheel", () => {
       if (!this.isWatching || !this.poeWindow.isActive) return;
+      // What it shows can be a list, which has other lines now
+      this.allowOnce();
       this.send({ type: "wheel" });
     });
     uIOhook.on("mousedown", (e) => {
@@ -76,7 +79,7 @@ export class ScreenReader {
     this.windowTitle = windowTitle;
   }
 
-  /** The user pressed the hotkey of something that reads the screen. */
+  /** The user did something that needs a new look at the screen. */
   allowOnce() {
     this.allowedUntil = performance.now() + PRESS_MS;
   }

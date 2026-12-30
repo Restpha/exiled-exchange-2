@@ -66,6 +66,7 @@ function rewardIndex(): RewardIndex {
 
 export interface RewardPrice {
   name: string;
+  count: number;
   /** of the whole stack, or null without a price */
   price: PriceRange | null;
   /** whether the size of the stack is not known, so this is the price of one */
@@ -106,6 +107,7 @@ export function priceOfReward(
   }
   return {
     name: match.name,
+    count,
     price: price && { min: price.min * count, max: price.max * count },
     isEach,
   };

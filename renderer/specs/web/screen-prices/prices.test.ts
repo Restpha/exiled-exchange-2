@@ -20,6 +20,7 @@ describe("priceOfReward", () => {
   it("gives the price of the whole stack", () => {
     expect(priceOfReward("3x Gemcutter’s Prism", priceOf)).toEqual({
       name: "Gemcutter's Prism",
+      count: 3,
       price: { min: 1.5, max: 1.5 },
       isEach: false,
     });

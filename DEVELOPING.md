@@ -52,11 +52,12 @@ CSC_NAME="Certificate name in Keychain" npm run package
 
 # Prices of Expedition rewards and Ritual favours
 
-`renderer/src/web/screen-prices` reads the game window once per key press (F6
+`renderer/src/web/screen-prices` reads the game window after a key press (F6
 and F7 by default) and shows the prices of poe.ninja over it.
 
 - Expedition: finds the rows of the "Runeshape Combinations" panel, reads their
-  text with tesseract.js, and looks up the name in the game data.
+  text with tesseract.js, and looks up the name in the game data. It reads them
+  again after the user scrolled the list.
 - Ritual: finds the grid of the "Favours" window by its lines, and compares what
   is in it with the art of all uniques and omens in
   `renderer/public/data/item-art.dat`.
