@@ -49,7 +49,13 @@ function rawArt(name: string) {
 function drawWindow(
   width: number,
   height: number,
-  items: Array<{ art: string; x: number; y: number; dark?: boolean }>,
+  items: Array<{
+    art: string;
+    x: number;
+    y: number;
+    dark?: boolean;
+    gray?: boolean;
+  }>,
 ): { image: Pixels; grid: Grid } {
   const image: Pixels = {
     width,
@@ -68,7 +74,7 @@ function drawWindow(
   };
   for (const item of items) {
     const { w, h, rgba } = rawArt(item.art);
-    const light = item.dark ? 0.35 : 1;
+    const light = item.dark ? 0.35 : item.gray ? 0.6 : 1;
     for (let y = 0; y < Math.floor(h * cell); y++) {
       for (let x = 0; x < Math.floor(w * cell); x++) {
         const from =
@@ -80,9 +86,14 @@ function drawWindow(
         put(
           Math.round(grid.left + item.x * cell) + x,
           Math.round(grid.top + item.y * cell) + y,
-          ground.map(
-            (g, c) => g * (1 - alpha) + rgba[from + c] * alpha * light,
-          ),
+          ground.map((g, c) => {
+            const color = item.gray
+              ? rgba[from] * 0.299 +
+                rgba[from + 1] * 0.587 +
+                rgba[from + 2] * 0.114
+              : rgba[from + c];
+            return g * (1 - alpha) + color * alpha * light;
+          }),
         );
       }
     }
@@ -122,18 +133,38 @@ describe("Ritual window", () => {
     expect(items).toHaveLength(3);
     expect(items).toEqual(
       expect.arrayContaining([
-        { x: 0, y: 0, w: 1, h: 1, art: OMEN },
-        { x: 1, y: 0, w: 2, h: 4, art: large },
-        { x: 11, y: 9, w: 1, h: 1, art: OMEN },
+        { x: 0, y: 0, w: 1, h: 1, arts: [OMEN] },
+        { x: 1, y: 0, w: 2, h: 4, arts: [large] },
+        { x: 11, y: 9, w: 1, h: 1, arts: [OMEN] },
       ]),
     );
+  });
+
+  it("finds items that the game shows in gray", () => {
+    const omens = "2DItems/Currency/Omens/";
+    const armour = art.find((item) => item.art.endsWith("/KaomsHeart"))!.art;
+    const { image } = drawWindow(1920, 1080, [
+      { art: armour, x: 0, y: 0, gray: true },
+      { art: `${omens}OmenGambleNoGoldCost`, x: 4, y: 0, gray: true },
+      { art: `${omens}VoodooOmens3Red`, x: 6, y: 0, gray: true },
+    ]);
+    const items = recognizeItems(image, findRitualGrid(image)!, art);
+    expect(items).toHaveLength(3);
+    const at = (x: number) => items.find((item) => item.x === x)!;
+    expect(at(0)).toMatchObject({ w: 2, h: 3, arts: [armour] });
+    expect(at(4).arts).toEqual([`${omens}OmenGambleNoGoldCost`]);
+    // These two have the same shape, and only another color
+    expect([...at(6).arts].sort()).toEqual([
+      `${omens}VoodooOmens3Purple`,
+      `${omens}VoodooOmens3Red`,
+    ]);
   });
 
   it("does not name an item without known art", () => {
     const { image } = drawWindow(1920, 1080, [{ art: OMEN, x: 4, y: 2 }]);
     const others = art.filter((item) => item.art !== OMEN);
     expect(recognizeItems(image, findRitualGrid(image)!, others)).toEqual([
-      { x: 4, y: 2, w: 1, h: 1, art: null },
+      { x: 4, y: 2, w: 1, h: 1, arts: [] },
     ]);
   });
 

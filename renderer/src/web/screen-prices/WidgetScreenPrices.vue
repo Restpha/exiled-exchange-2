@@ -124,6 +124,8 @@ watch(isVisible, (value) => {
     border: none;
     font-size: 1.2vh;
     line-height: 1.1;
+    text-align: center;
+    white-space: normal;
   }
 }
 

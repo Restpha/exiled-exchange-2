@@ -195,17 +195,20 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const marks: Mark[] = [];
     let unknown = 0;
     let reached = 0;
-    for (const { x, y, w, h, art: found } of recognizeItems(image, grid, art)) {
-      if (!found) {
+    for (const { x, y, w, h, arts } of recognizeItems(image, grid, art)) {
+      if (!arts.length) {
         unknown += 1;
         marks.push({ ...place(x, y, w, h), text: "?", color: null });
         continue;
       }
-      const price = priceOfVariants(items.get(found)!.variants, priceOf);
+      const variants = arts.flatMap((found) => items.get(found)!.variants);
+      const price = priceOfVariants(variants, priceOf);
       const color = price && tierColor(tiers, price.max);
       if (!color) continue;
       reached += 1;
-      marks.push({ ...place(x, y, w, h), text: priceText(price), color });
+      // It can be any of these, so the lower price must be visible too
+      const text = priceText(price) + (arts.length > 1 ? " ?" : "");
+      marks.push({ ...place(x, y, w, h), text, color });
     }
 
     const notes = [];

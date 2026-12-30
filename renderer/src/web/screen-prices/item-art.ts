@@ -13,6 +13,11 @@ export interface ItemArt {
   offsets: Int32Array;
   /** their colors, 3 per pixel, around 0 and with a length of 1 */
   colors: Float32Array;
+  /** the same for its brightness, 1 per pixel, of the pixels to compare then */
+  grayOffsets: Int32Array;
+  grays: Float32Array;
+  /** for each of its cells, whether the art leaves enough of the ground free */
+  showsGround: boolean[];
 }
 
 export interface FoundItem {
@@ -20,8 +25,11 @@ export interface FoundItem {
   y: number;
   w: number;
   h: number;
-  /** null when it looks like no known item */
-  art: string | null;
+  /**
+   * Empty when it looks like no known item. More than one when the game shows
+   * the item in gray and only the color would tell which one it is.
+   */
+  arts: string[];
 }
 
 const GRID_WIDTH = RITUAL_COLUMNS * ART_CELL;
@@ -39,12 +47,14 @@ export function prepareArt(
 ): ItemArt | null {
   const width = w * ART_CELL;
   const offsets: number[] = [];
+  const covered = new Array<number>(w * h).fill(0);
   const colors: number[] = [];
   for (let i = 0; i < width * h * ART_CELL; i++) {
     const x = i % width;
     const y = Math.floor(i / width);
     const alpha = rgba[i * 4 + 3];
     if (alpha < MIN_ALPHA) continue;
+    covered[Math.floor(y / ART_CELL) * w + Math.floor(x / ART_CELL)] += 1;
     if (x < STACK_SIZE_AREA && y < STACK_SIZE_AREA) continue;
     offsets.push(y * GRID_WIDTH + x);
     for (let c = 0; c < 3; c++) {
@@ -55,32 +65,79 @@ export function prepareArt(
 
   // The game draws an item darker when it is too expensive, and always over a
   // colored background, so only the differences within the art count
-  const mean = [0, 0, 0];
-  colors.forEach((color, i) => (mean[i % 3] += color / offsets.length));
-  let square = 0;
-  colors.forEach((color, i) => (square += (color - mean[i % 3]) ** 2));
-  if (square === 0) return null;
-  const length = Math.sqrt(square);
+  const grayOffsets: number[] = [];
+  const grays: number[] = [];
+  offsets.forEach((offset, i) => {
+    if (w * h === 1 && isUnderMarker(offset)) return;
+    grayOffsets.push(offset);
+    grays.push(
+      colors[i * 3] * 0.299 +
+        colors[i * 3 + 1] * 0.587 +
+        colors[i * 3 + 2] * 0.114,
+    );
+  });
+  if (grays.length < 12) return null;
+  const normalColors = normalize(colors, 3);
+  const normalGrays = normalize(grays, 1);
+  if (!normalColors || !normalGrays) return null;
   return {
     art,
     w,
     h,
     offsets: Int32Array.from(offsets),
-    colors: Float32Array.from(
-      colors,
-      (color, i) => (color - mean[i % 3]) / length,
-    ),
+    colors: normalColors,
+    grayOffsets: Int32Array.from(grayOffsets),
+    grays: normalGrays,
+    showsGround: covered.map((count) => count < ART_CELL ** 2 * 0.8),
   };
 }
 
-/** Returns how alike they are, up to 1, whatever the brightness is. */
-function likeness(picture: Float32Array, start: number, item: ItemArt): number {
-  const { offsets, colors } = item;
+/** The game can draw a frame and a symbol over a gray item of one cell. */
+function isUnderMarker(offset: number): boolean {
+  const x = offset % GRID_WIDTH;
+  const y = Math.floor(offset / GRID_WIDTH);
+  const last = ART_CELL - 1;
+  return x === 0 || y === 0 || x === last || y === last || (x > 6 && y > 6);
+}
+
+/** Moves every channel around 0, and gives all values together a length of 1. */
+function normalize(values: number[], channels: number): Float32Array | null {
+  const mean = new Array<number>(channels).fill(0);
+  values.forEach((value, i) => {
+    mean[i % channels] += (value * channels) / values.length;
+  });
+  let square = 0;
+  values.forEach((value, i) => (square += (value - mean[i % channels]) ** 2));
+  if (square < 1) return null;
+  const length = Math.sqrt(square);
+  return Float32Array.from(
+    values,
+    (value, i) => (value - mean[i % channels]) / length,
+  );
+}
+
+interface Likeness {
+  /** up to 1, whatever the brightness is */
+  score: number;
+  isGray: boolean;
+}
+
+interface Match extends Likeness {
+  item: ItemArt;
+}
+
+function likeness(
+  picture: Float32Array,
+  start: number,
+  item: ItemArt,
+): Likeness {
+  const { offsets, colors, grayOffsets, grays } = item;
   let r = 0;
   let g = 0;
   let b = 0;
   let squares = 0;
   let product = 0;
+  let difference = 0;
   for (let i = 0; i < offsets.length; i++) {
     const at = (start + offsets[i]) * 3;
     const red = picture[at];
@@ -94,17 +151,58 @@ function likeness(picture: Float32Array, start: number, item: ItemArt): number {
       red * colors[i * 3] +
       green * colors[i * 3 + 1] +
       blue * colors[i * 3 + 2];
+    difference += Math.abs(red - green);
+  }
+  // The game shows some items without their colors, such as all of them when
+  // there is no tribute left
+  if (difference < ((r + g) / 2) * 0.06 + offsets.length) {
+    return {
+      score: grayLikeness(picture, start, grayOffsets, grays),
+      isGray: true,
+    };
   }
   const variance = squares - (r * r + g * g + b * b) / offsets.length;
+  return {
+    score: variance > 1 ? product / Math.sqrt(variance) : 0,
+    isGray: false,
+  };
+}
+
+function grayLikeness(
+  picture: Float32Array,
+  start: number,
+  offsets: Int32Array,
+  grays: Float32Array,
+): number {
+  let sum = 0;
+  let squares = 0;
+  let product = 0;
+  for (let i = 0; i < offsets.length; i++) {
+    const at = (start + offsets[i]) * 3;
+    // Without the blue, which is mostly that of the background
+    const gray = (picture[at] + picture[at + 1]) / 2;
+    sum += gray;
+    squares += gray * gray;
+    product += gray * grays[i];
+  }
+  const variance = squares - (sum * sum) / offsets.length;
   return variance > 1 ? product / Math.sqrt(variance) : 0;
 }
 
+const MIN_HIDDEN = 0.8;
+const MIN_GRAY = 0.85;
+const GRAY_MARGIN = 0.06;
+const MAX_LOOKALIKES = 6;
+
 /** Whether the best match is good enough, and clearly better than the next. */
-function isSure(best: number, second: number): boolean {
+function isSure({ item, score, isGray }: Match, second: number): boolean {
+  const lead = score - second;
+  // There is more to compare in a large item
+  const isSmall = item.w * item.h <= 2;
   return (
-    (best >= 0.9 && best - second >= 0.02) ||
-    (best >= 0.8 && best - second >= 0.06) ||
-    (best >= 0.62 && best - second >= 0.15)
+    (score >= 0.9 && lead >= (isGray ? GRAY_MARGIN : 0.02)) ||
+    (score >= 0.8 && lead >= 0.06) ||
+    (score >= (isSmall ? 0.7 : 0.62) && lead >= 0.15)
   );
 }
 
@@ -124,8 +222,15 @@ function occupiedCells(picture: Float32Array): boolean[] {
         count += 1;
       }
     }
-    return colored / count >= 0.3;
+    return colored / count >= 0.08;
   });
+}
+
+function cellsOf(x: number, y: number, { w, h }: ItemArt): number[] {
+  return Array.from(
+    { length: w * h },
+    (_, i) => (y + Math.floor(i / w)) * RITUAL_COLUMNS + x + (i % w),
+  );
 }
 
 /** Finds and recognizes the items in the grid. */
@@ -148,61 +253,83 @@ export function recognizeItems(
     }),
   );
   const occupied = occupiedCells(pictures[0]);
-  const isFree = (x: number, y: number, w: number, h: number) => {
-    if (x + w > RITUAL_COLUMNS || y + h > RITUAL_ROWS) return false;
-    for (let row = y; row < y + h; row++) {
-      for (let col = x; col < x + w; col++) {
-        if (!occupied[row * RITUAL_COLUMNS + col]) return false;
-      }
+  const taken = occupied.map(() => false);
+  /**
+   * Counts the cells of an item there with a colored ground. A dark item can
+   * hide the ground, but not where its art is thin: then it returns 0.
+   */
+  const cellsWithGround = (x: number, y: number, item: ItemArt) => {
+    const { w, h, showsGround } = item;
+    if (x + w > RITUAL_COLUMNS || y + h > RITUAL_ROWS) return 0;
+    let count = 0;
+    for (let i = 0; i < w * h; i++) {
+      const cell = (y + Math.floor(i / w)) * RITUAL_COLUMNS + x + (i % w);
+      if (taken[cell] || (!occupied[cell] && showsGround[i])) return 0;
+      if (occupied[cell]) count += 1;
     }
-    return true;
+    return count;
   };
 
-  const matches: Array<FoundItem & { score: number }> = [];
+  const matches: Array<{
+    x: number;
+    y: number;
+    item: ItemArt;
+    arts: string[];
+    score: number;
+  }> = [];
   for (let cell = 0; cell < occupied.length; cell++) {
-    if (!occupied[cell]) continue;
     const x = cell % RITUAL_COLUMNS;
     const y = Math.floor(cell / RITUAL_COLUMNS);
     const start = (y * GRID_WIDTH + x) * ART_CELL;
     // Items of the same size compete with each other
     const bySize = new Map<string, Array<{ item: ItemArt; score: number }>>();
     for (const item of known) {
-      if (!isFree(x, y, item.w, item.h)) continue;
+      if (!cellsWithGround(x, y, item)) continue;
       const size = `${item.w}x${item.h}`;
       if (!bySize.has(size)) bySize.set(size, []);
       bySize
         .get(size)!
-        .push({ item, score: likeness(pictures[0], start, item) });
+        .push({ item, score: likeness(pictures[0], start, item).score });
     }
     for (const candidates of bySize.values()) {
       const top = candidates
         .sort((a, b) => b.score - a.score)
-        .slice(0, 8)
+        .slice(0, MAX_LOOKALIKES + 2)
         .map(({ item }) => ({
           item,
-          score: Math.max(...pictures.map((p) => likeness(p, start, item))),
+          ...pictures
+            .map((p) => likeness(p, start, item))
+            .reduce((a, b) => (b.score > a.score ? b : a)),
         }))
         .sort((a, b) => b.score - a.score);
       const [best, second] = top;
-      if (isSure(best.score, second?.score ?? 0)) {
-        const { art, w, h } = best.item;
-        matches.push({ x, y, w, h, art, score: best.score });
+      const { item, score } = best;
+      if (score < MIN_HIDDEN && cellsWithGround(x, y, item) < item.w * item.h)
+        continue;
+      if (isSure(best, second?.score ?? 0)) {
+        matches.push({ x, y, item, arts: [item.art], score });
+      } else if (best.isGray && score >= MIN_GRAY) {
+        const arts = top
+          .filter((other) => other.score > score - GRAY_MARGIN)
+          .map((other) => other.item.art);
+        if (arts.length <= MAX_LOOKALIKES) {
+          matches.push({ x, y, item, arts, score });
+        }
       }
     }
   }
 
   // A part of a large item can look a bit like a small one, so weigh by size
-  matches.sort((a, b) => b.score * b.w * b.h - a.score * a.w * a.h);
+  const weight = ({ item, score }: (typeof matches)[number]) =>
+    score * item.w * item.h;
+  matches.sort((a, b) => weight(b) - weight(a));
   const found: FoundItem[] = [];
-  for (const { x, y, w, h, art } of matches) {
-    if (!isFree(x, y, w, h)) continue;
-    found.push({ x, y, w, h, art });
-    for (let row = y; row < y + h; row++) {
-      occupied.fill(
-        false,
-        row * RITUAL_COLUMNS + x,
-        row * RITUAL_COLUMNS + x + w,
-      );
+  for (const { x, y, item, arts } of matches) {
+    if (!cellsWithGround(x, y, item)) continue;
+    found.push({ x, y, w: item.w, h: item.h, arts });
+    for (const cell of cellsOf(x, y, item)) {
+      taken[cell] = true;
+      occupied[cell] = false;
     }
   }
   return [...found, ...unknownItems(occupied)];
@@ -241,7 +368,7 @@ function unknownItems(occupied: boolean[]): FoundItem[] {
       y: box.y1,
       w: box.x2 - box.x1 + 1,
       h: box.y2 - box.y1 + 1,
-      art: null,
+      arts: [],
     });
   }
   return items;
