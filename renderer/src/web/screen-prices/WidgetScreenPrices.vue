@@ -19,9 +19,9 @@
             borderColor: mark.color ?? undefined,
             color: mark.color ?? undefined,
           }"
-          ><i v-if="mark.isBest" class="fas fa-star mr-1"></i
-          >{{ mark.text }}</span
-        >
+          ><i v-if="mark.isBest" class="fas fa-star mr-1"></i>{{ mark.text
+          }}<i v-if="mark.isUnsure" class="fas fa-exclamation-triangle ml-1"></i
+        ></span>
       </div>
     </template>
     <div
@@ -57,6 +57,7 @@ export default {
         expeditionKey: "F6",
         ritualKey: "F7",
         tiers: defaultTiers(),
+        priceSource: "both",
       };
     },
   } satisfies WidgetSpec,

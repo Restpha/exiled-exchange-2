@@ -1,6 +1,7 @@
 import { computed, shallowRef, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Host } from "@/web/background/IPC";
+import { useLeagues } from "@/web/background/Leagues";
 import { displayRounding, usePoeninja } from "@/web/background/Prices";
 import { loadArtLibrary } from "./art-library";
 import { captureGame, type GameFrame } from "./capture";
@@ -23,6 +24,12 @@ import {
   RITUAL_COLUMNS,
   RITUAL_ROWS,
 } from "./ritual-window";
+import {
+  combinePrices,
+  loadScoutPrices,
+  scoutPriceOf,
+  type ScoutPrices,
+} from "./price-source";
 import { readLine } from "./text-reader";
 import {
   EXPEDITION_TARGET,
@@ -36,6 +43,10 @@ const NOTE_MS = 5000;
 const REPEAT_MS = 600;
 /** How long the mouse wheel has to rest before the list is read again. */
 const SCROLL_END_MS = 250;
+/** How long the prices of poe.ninja wait for those of poe2scout. */
+const SCOUT_WAIT_MS = 3000;
+/** Below this many Divine Orbs nobody cares whether a price is right. */
+const MIN_WARN = 0.5;
 
 /** The places are in CSS pixels of the overlay. */
 interface Place {
@@ -49,6 +60,7 @@ export interface Mark extends Place {
   text: string;
   color: string | null;
   isBest?: boolean;
+  isUnsure?: boolean;
 }
 
 /** The best reward of a list, of which only a part is on the screen. */
@@ -62,9 +74,24 @@ type Shown =
   | { type: "expedition"; marks: Mark[] }
   | { type: "ritual"; marks: Mark[]; window: Place };
 
+async function timeout(ms: number): Promise<null> {
+  return await new Promise((resolve) => {
+    setTimeout(() => {
+      resolve(null);
+    }, ms);
+  });
+}
+
+function isDoubtful(price: PriceRange | null): boolean {
+  return price !== null && price.isUnsure && price.max >= MIN_WARN;
+}
+
 export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   const { t } = useI18n();
   const { findPriceByQuery, autoCurrency, ensurePrices } = usePoeninja();
+
+  const leagues = useLeagues();
+  let scout: ScoutPrices = new Map();
 
   const shown = shallowRef<Shown | null>(null);
   const note = shallowRef<string | null>(null);
@@ -103,10 +130,38 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   }
 
   const priceOf: PriceOf = (query) => {
-    const price = findPriceByQuery(query)?.primaryValue;
     // The other prices are in Divine Orbs
-    return price ?? (query.name === "Divine Orb" ? 1 : undefined);
+    if (query.name === "Divine Orb") return { value: 1, isUnsure: false };
+    return combinePrices(
+      widget.value.priceSource,
+      findPriceByQuery(query),
+      scoutPriceOf(scout, query),
+    );
   };
+
+  async function loadPrices(): Promise<boolean> {
+    const league = leagues.selectedId.value;
+    const { priceSource } = widget.value;
+    scout = new Map();
+    const waits = [ensurePrices()];
+    if (league && priceSource !== "poe.ninja") {
+      const download = loadScoutPrices(league);
+      const prices =
+        priceSource === "poe2scout"
+          ? download
+          : Promise.race([download, timeout(SCOUT_WAIT_MS)]);
+      waits.push(
+        prices.then((loaded) => {
+          if (loaded) scout = loaded;
+          return Boolean(loaded?.size);
+        }),
+      );
+    }
+    // poe.ninja also has the rate between the currencies
+    const [hasNinja, hasScout = false] = await Promise.all(waits);
+    if (priceSource === "poe2scout") return hasNinja && hasScout;
+    return hasNinja;
+  }
 
   function priceText({ min, max }: PriceRange): string {
     const text = (value: number) => {
@@ -132,7 +187,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     try {
       const frame = await captureGame();
       const [hasPrices, art] = await Promise.all([
-        ensurePrices(),
+        loadPrices(),
         isRitual ? loadArtLibrary() : null,
       ]);
       if (!hasPrices) {
@@ -194,7 +249,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       const value = isRandom ? 0 : (price?.max ?? 0);
       const color =
         price && !isRandom ? tierColor(widget.value.tiers, value) : null;
-      if (value > (bestHere?.value ?? 0)) {
+      const isUnsure = !isRandom && isDoubtful(price);
+      if (!isUnsure && value > (bestHere?.value ?? 0)) {
         const label = isEach ? item : `${count}x ${item}`;
         bestHere = {
           text: t("screen_prices.best_seen", [label, text]),
@@ -209,7 +265,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
         height: inFrame.height * toCss,
         text,
         color,
-        value,
+        isUnsure,
+        value: isUnsure ? 0 : value,
       });
     }
     if (!marks.length) return t("screen_prices.no_expedition");
@@ -260,7 +317,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       reached += 1;
       // It can be any of these, so the lower price must be visible too
       const text = priceText(price) + (arts.length > 1 ? " ?" : "");
-      marks.push({ ...place(x, y, w, h), text, color });
+      const isUnsure = isDoubtful(price);
+      marks.push({ ...place(x, y, w, h), text, color, isUnsure });
     }
 
     const notes = [];

@@ -6,10 +6,15 @@ export interface PriceTier {
   color: string;
 }
 
+export const PRICE_SOURCES = ["both", "poe.ninja", "poe2scout"] as const;
+/** With "both", poe2scout fills in and checks what poe.ninja has. */
+export type PriceSource = (typeof PRICE_SOURCES)[number];
+
 export interface ScreenPricesWidget extends Widget {
   expeditionKey: string | null;
   ritualKey: string | null;
   tiers: PriceTier[];
+  priceSource: PriceSource;
 }
 
 export const EXPEDITION_TARGET = "screen-prices:expedition";

@@ -6,6 +6,17 @@
     <div class="mb-8 flex flex-col gap-4">
       <HotkeysGeneric :hotkeys="hotkeys" />
     </div>
+    <div class="mb-1 text-lg">{{ t(":source") }}</div>
+    <div class="mb-2 italic text-gray-500">{{ t(":source_help") }}</div>
+    <div class="mb-8 flex gap-4">
+      <ui-radio
+        v-for="source in PRICE_SOURCES"
+        :key="source"
+        v-model="widget.priceSource"
+        :value="source"
+        >{{ source === "both" ? t(":both") : source }}</ui-radio
+      >
+    </div>
     <div class="mb-1 text-lg">{{ t(":tiers") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":tiers_help") }}</div>
     <div class="mb-4 flex flex-col gap-2">
@@ -42,10 +53,12 @@ export default {
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18nNs } from "@/web/i18n";
+import UiRadio from "@/web/ui/UiRadio.vue";
 import HotkeysGeneric, { HotkeySchema } from "../settings/HotkeysGeneric.vue";
 import { _configModelValue, configProp, findWidget } from "../settings/utils";
 import {
   defaultTiers,
+  PRICE_SOURCES,
   type PriceTier,
   type ScreenPricesWidget,
 } from "./widget";

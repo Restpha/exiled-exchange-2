@@ -8,6 +8,7 @@ import {
   type BaseType,
 } from "@/assets/data";
 import { ItemCategory } from "@/parser/meta";
+import type { Price } from "./price-source";
 import {
   buildRewardIndex,
   findReward,
@@ -19,13 +20,17 @@ import {
 export interface PriceRange {
   min: number;
   max: number;
+  /** whether the higher price can be far off */
+  isUnsure: boolean;
 }
 
-export type PriceOf = (query: {
+export interface PriceQuery {
   ns: string;
   name: string;
   variant?: string;
-}) => number | undefined;
+}
+
+export type PriceOf = (query: PriceQuery) => Price | undefined;
 
 /**
  * Returns the price of an item that is known by its name or art only. A unique
@@ -47,7 +52,12 @@ export function priceOfVariants(
     )
     .filter((price) => price !== undefined);
   if (!prices.length) return null;
-  return { min: Math.min(...prices), max: Math.max(...prices) };
+  const highest = prices.reduce((a, b) => (b.value > a.value ? b : a));
+  return {
+    min: Math.min(...prices.map((price) => price.value)),
+    max: highest.value,
+    isUnsure: highest.isUnsure,
+  };
 }
 
 let names: { from: typeof ITEM_NS_NAMES; index: RewardIndex } | null = null;
@@ -178,14 +188,20 @@ export function priceOfReward(
             ns: "ITEM",
             name: `${variants[0].refName} (Level ${reward.level})`,
           });
-    price = one === undefined ? null : { min: one, max: one };
+    price = one
+      ? { min: one.value, max: one.value, isUnsure: one.isUnsure }
+      : null;
   } else {
     price = priceOfVariants(variants, priceOf);
   }
   return {
     name: match.name,
     count,
-    price: price && { min: price.min * count, max: price.max * count },
+    price: price && {
+      ...price,
+      min: price.min * count,
+      max: price.max * count,
+    },
     isEach,
     isRandom: false,
   };

@@ -745,6 +745,9 @@ function upgradeConfig(_config: Config): Config {
       tiers: defaultTiers(),
     });
   }
+  for (const w of config.widgets) {
+    if (w.wmType === "screen-prices") w.priceSource ??= "both";
+  }
 
   /* eslint-enable */
 
