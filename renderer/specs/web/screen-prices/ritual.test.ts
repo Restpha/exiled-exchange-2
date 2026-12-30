@@ -112,6 +112,18 @@ function drawWindow(
   return { image, grid };
 }
 
+/** Draws the cursor of the game as it is in a window of 1440 lines. */
+function drawCursor(image: Pixels, left: number, top: number) {
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x <= Math.min(y, 23); x++) {
+      let color = [235, 228, 230];
+      if (x > y * 0.55) color = [112, 104, 114];
+      if (y > 24 && x > 8) color = [48, 52, 30];
+      image.data.set(color, ((top + y) * image.width + left + x) * 4);
+    }
+  }
+}
+
 describe("Ritual window", () => {
   it.each([
     [1920, 1080],
@@ -167,6 +179,34 @@ describe("Ritual window", () => {
       { x: 4, y: 2, w: 1, h: 1, arts: [] },
     ]);
   });
+
+  it.each([
+    [2560, 1440, 0.4, 0.3],
+    [2560, 1440, 0.85, 0.6],
+    [2560, 1440, 0.8, 0.85],
+    [1920, 1080, 0.3, 0.3],
+  ])(
+    "ignores the mouse cursor over empty cells at %i x %i, %f, %f",
+    (...at) => {
+      const [width, height, atX, atY] = at;
+      const { image, grid } = drawWindow(width, height, [
+        { art: OMEN, x: 4, y: 2 },
+      ]);
+      drawCursor(
+        image,
+        Math.round(grid.left + (10 + atX) * grid.cell),
+        Math.round(grid.top + (3 + atY) * grid.cell),
+      );
+      const others = art.filter((item) => item.art !== OMEN);
+      const found = findRitualGrid(image)!;
+      expect(recognizeItems(image, found, art)).toEqual([
+        { x: 4, y: 2, w: 1, h: 1, arts: [OMEN] },
+      ]);
+      expect(recognizeItems(image, found, others)).toEqual([
+        { x: 4, y: 2, w: 1, h: 1, arts: [] },
+      ]);
+    },
+  );
 
   it("finds no grid in another picture", () => {
     const data = new Uint8ClampedArray(1920 * 1080 * 4).map(

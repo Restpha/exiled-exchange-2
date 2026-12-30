@@ -206,23 +206,62 @@ function isSure({ item, score, isGray }: Match, second: number): boolean {
   );
 }
 
+/** Shares of the pixels of a cell. */
+interface Cell {
+  /** not the dark gray of an empty cell */
+  filled: number;
+  /** the blue or red ground that the game draws under every item */
+  ground: number;
+  /** as bright as only the mouse cursor and the brightest items are */
+  bright: number;
+}
+
 /** An empty cell is dark gray, and one with an item has a blue or red ground. */
-function occupiedCells(picture: Float32Array): boolean[] {
+function readCells(picture: Float32Array): Cell[] {
   return Array.from({ length: RITUAL_COLUMNS * RITUAL_ROWS }, (_, cell) => {
     const left = (cell % RITUAL_COLUMNS) * ART_CELL;
     const top = Math.floor(cell / RITUAL_COLUMNS) * ART_CELL;
-    let colored = 0;
+    let filled = 0;
+    let ground = 0;
+    let bright = 0;
     let count = 0;
     for (let y = 2; y < ART_CELL - 2; y++) {
       for (let x = 2; x < ART_CELL - 2; x++) {
         const at = ((top + y) * GRID_WIDTH + left + x) * 3;
         const [r, g, b] = [picture[at], picture[at + 1], picture[at + 2]];
         const max = Math.max(r, g, b);
-        if (max - Math.min(r, g, b) >= 14 || max >= 60) colored += 1;
+        if (max - Math.min(r, g, b) >= 14 || max >= 60) filled += 1;
+        if (max >= 170) bright += 1;
+        if (max <= 100 && max === (b > r ? b : r)) {
+          if (max - Math.max(g, Math.min(r, b)) >= 14) ground += 1;
+        }
         count += 1;
       }
     }
-    return colored / count >= 0.08;
+    return {
+      filled: filled / count,
+      ground: ground / count,
+      bright: bright / count,
+    };
+  });
+}
+
+/**
+ * Finds the cells with something in them, but not those where that is only the
+ * mouse cursor: it is bright, small, and has no ground around it. Its lower
+ * right end is darker, and can be in the next cells.
+ */
+function occupiedCells(picture: Float32Array): boolean[] {
+  const cells = readCells(picture);
+  const isBare = ({ filled, ground }: Cell) => filled < 0.5 && ground < 0.1;
+  const isCursor = cells.map((cell) => isBare(cell) && cell.bright >= 0.02);
+  return cells.map((cell, i) => {
+    const x = i % RITUAL_COLUMNS;
+    const isBesideCursor =
+      (x > 0 && (isCursor[i - 1] || isCursor[i - RITUAL_COLUMNS - 1])) ||
+      isCursor[i - RITUAL_COLUMNS];
+    if (isCursor[i] || (isBesideCursor && isBare(cell))) return false;
+    return cell.filled >= 0.08;
   });
 }
 
