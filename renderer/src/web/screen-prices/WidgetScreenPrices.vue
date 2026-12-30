@@ -22,6 +22,16 @@
           ><i v-if="mark.isBest" class="fas fa-star mr-1"></i>{{ mark.text
           }}<i v-if="mark.isUnsure" class="fas fa-exclamation-triangle ml-1"></i
         ></span>
+        <span
+          v-for="rune in mark.runes"
+          :key="rune.name"
+          :class="[$style.price, $style.rune, $style[rune.rating]]"
+          ><i v-if="rune.rating === 'bad'" class="fas fa-times mr-1"></i
+          >{{ rune.name }}</span
+        >
+        <span v-if="mark.runeCount" :class="[$style.price, $style.count]">{{
+          t("screen_prices.rune_count", [mark.runeCount])
+        }}</span>
       </div>
     </template>
     <div
@@ -40,7 +50,11 @@
 
 <script lang="ts">
 import type { WidgetSpec } from "@/web/overlay/interfaces";
-import { defaultTiers, type ScreenPricesWidget } from "./widget";
+import {
+  defaultRuneProfile,
+  defaultTiers,
+  type ScreenPricesWidget,
+} from "./widget";
 
 export default {
   widget: {
@@ -58,6 +72,9 @@ export default {
         ritualKey: "F7",
         tiers: defaultTiers(),
         priceSource: "both",
+        showRunes: true,
+        runeProfiles: [defaultRuneProfile()],
+        runeProfile: 0,
       };
     },
   } satisfies WidgetSpec,
@@ -66,6 +83,7 @@ export default {
 
 <script setup lang="ts">
 import { inject, nextTick, toRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { WidgetManager } from "@/web/overlay/interfaces";
 import { useScreenPrices } from "./use-screen-prices";
 
@@ -73,6 +91,7 @@ const props = defineProps<{
   config: ScreenPricesWidget;
 }>();
 
+const { t } = useI18n();
 const wm = inject<WidgetManager>("wm")!;
 
 nextTick(() => {
@@ -104,6 +123,7 @@ watch(isVisible, (value) => {
   position: absolute;
   display: flex;
   align-items: center;
+  gap: 0.6vh;
   /* right of the scroll bar */
   padding-left: 4.6vh;
 }
@@ -138,6 +158,30 @@ watch(isVisible, (value) => {
     text-align: center;
     white-space: normal;
   }
+}
+
+.rune {
+  text-transform: capitalize;
+}
+
+.great {
+  border-color: theme("colors.teal.400");
+  color: theme("colors.teal.400");
+}
+
+.good {
+  border-color: theme("colors.green.500");
+  color: theme("colors.green.500");
+}
+
+.bad {
+  border-color: theme("colors.red.500");
+  color: theme("colors.red.500");
+}
+
+.neutral,
+.count {
+  color: theme("colors.gray.500");
 }
 
 .note {

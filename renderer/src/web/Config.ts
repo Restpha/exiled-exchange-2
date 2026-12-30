@@ -9,6 +9,7 @@ import type { ItemSearchWidget } from "./item-search/widget";
 import { registry as widgetRegistry } from "./overlay/widget-registry.js";
 import { LibraryWidget } from "./library/widget";
 import {
+  defaultRuneProfile,
   defaultTiers,
   EXPEDITION_TARGET,
   RITUAL_TARGET,
@@ -746,7 +747,11 @@ function upgradeConfig(_config: Config): Config {
     });
   }
   for (const w of config.widgets) {
-    if (w.wmType === "screen-prices") w.priceSource ??= "both";
+    if (w.wmType !== "screen-prices") continue;
+    w.priceSource ??= "both";
+    w.showRunes ??= true;
+    w.runeProfiles ??= [defaultRuneProfile()];
+    w.runeProfile ??= 0;
   }
 
   /* eslint-enable */

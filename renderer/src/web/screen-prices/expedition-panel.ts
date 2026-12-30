@@ -19,11 +19,19 @@ export const PANEL_SEARCH = { width: 0.72, height: 0.85 };
 /** Rows are searched in a picture of a window this high. */
 export const SEARCH_WINDOW_HEIGHT = 720;
 
+/** The part of a row that can hold the name, and the row that it is in. */
+export interface PaperStrip extends Rect {
+  row: Rect;
+}
+
 /**
  * Finds the paper strips of the "Runeshape Combinations" list that can hold
  * the name of a reward, from top to bottom.
  */
-export function findPaperStrips(image: Pixels, windowHeight: number): Rect[] {
+export function findPaperStrips(
+  image: Pixels,
+  windowHeight: number,
+): PaperStrip[] {
   const { width, height } = image;
   const gray = toGray(image);
   const rowWidth = Math.round(ROW_WIDTH * windowHeight);
@@ -49,7 +57,7 @@ export function findPaperStrips(image: Pixels, windowHeight: number): Rect[] {
     return levels;
   };
 
-  let best: Rect[] = [];
+  let best: PaperStrip[] = [];
   let bestScore = 0;
   for (let left = 3; left + rowWidth + 3 <= width; left += 2) {
     let score = 0;
@@ -64,7 +72,8 @@ export function findPaperStrips(image: Pixels, windowHeight: number): Rect[] {
       best = rows.map(({ start, end }) => {
         const isHigh = end - start > NAME_HEIGHT * windowHeight;
         const y = isHigh ? Math.round((start + end) / 2) : start;
-        return { x: left, y, width: rowWidth, height: end - y };
+        const row = { x: left, y: start, width: rowWidth, height: end - start };
+        return { ...row, y, height: end - y, row };
       });
     }
   }

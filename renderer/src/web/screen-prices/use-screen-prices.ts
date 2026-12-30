@@ -11,6 +11,12 @@ import {
   PANEL_SEARCH,
   SEARCH_WINDOW_HEIGHT,
 } from "./expedition-panel";
+import {
+  countRunes,
+  findGildedPlaces,
+  gildedRunes,
+  goldShares,
+} from "./gilded-runes";
 import { recognizeItems } from "./item-art";
 import {
   priceOfReward,
@@ -30,11 +36,15 @@ import {
   scoutPriceOf,
   type ScoutPrices,
 } from "./price-source";
+import { recipesOf } from "./runeshapes";
+import type { Rect } from "./pixels";
 import { readLine } from "./text-reader";
 import {
   EXPEDITION_TARGET,
   RITUAL_TARGET,
+  rateRune,
   tierColor,
+  type RuneRating,
   type ScreenPricesWidget,
 } from "./widget";
 
@@ -47,6 +57,8 @@ const SCROLL_END_MS = 250;
 const SCOUT_WAIT_MS = 3000;
 /** Below this many Divine Orbs nobody cares whether a price is right. */
 const MIN_WARN = 0.5;
+/** Rewards with this many runes have the most loot at the end of the chain. */
+const MANY_RUNES = 7;
 
 /** The places are in CSS pixels of the overlay. */
 interface Place {
@@ -61,6 +73,9 @@ export interface Mark extends Place {
   color: string | null;
   isBest?: boolean;
   isUnsure?: boolean;
+  /** those that also count for all later Remnants */
+  runes?: Array<{ name: string; rating: RuneRating }>;
+  runeCount?: number | null;
 }
 
 /** The best reward of a list, of which only a part is on the screen. */
@@ -84,6 +99,15 @@ async function timeout(ms: number): Promise<null> {
 
 function isDoubtful(price: PriceRange | null): boolean {
   return price !== null && price.isUnsure && price.max >= MIN_WARN;
+}
+
+function scaleRect({ x, y, width, height }: Rect, scale: number): Rect {
+  return {
+    x: x * scale,
+    y: y * scale,
+    width: width * scale,
+    height: height * scale,
+  };
 }
 
 export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
@@ -228,57 +252,89 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const image = frame.read(area);
     const toCss = window.innerHeight / client.height;
 
-    const marks: Array<Mark & { value: number }> = [];
-    let bestHere: BestReward | null = null;
+    const { showRunes, tiers } = widget.value;
+    const rows: Array<{
+      mark: Mark;
+      best: BestReward | null;
+      recipes: string[][];
+      shares: number[];
+    }> = [];
     for (const strip of strips) {
       if (!isCurrent()) break;
-      const inFrame = {
-        x: strip.x / scale,
-        y: strip.y / scale,
-        width: strip.width / scale,
-        height: strip.height / scale,
-      };
+      const inFrame = scaleRect(strip, 1 / scale);
       const name = cutRewardName(image, inFrame, client.height);
       if (!name) continue;
-      const reward = priceOfReward(await readLine(name), priceOf);
-      if (!reward) continue;
-      const { price, isEach, isRandom, name: item, count } = reward;
+      const line = await readLine(name);
+      const reward = priceOfReward(line, priceOf);
+      const recipes = showRunes ? recipesOf(line, reward?.englishName) : [];
+      if (!reward && !recipes.length) continue;
+      const {
+        price = null,
+        isEach = false,
+        isRandom = false,
+        name: item = "",
+        count = 1,
+      } = reward ?? {};
       const amount = price ? priceText(price) : t("screen_prices.no_price");
       const text = price && isEach ? t("screen_prices.each", [amount]) : amount;
       // The most valuable item of a whole category is no likely reward
       const value = isRandom ? 0 : (price?.max ?? 0);
-      const color =
-        price && !isRandom ? tierColor(widget.value.tiers, value) : null;
+      const color = price && !isRandom ? tierColor(tiers, value) : null;
       const isUnsure = !isRandom && isDoubtful(price);
-      if (!isUnsure && value > (bestHere?.value ?? 0)) {
-        const label = isEach ? item : `${count}x ${item}`;
-        bestHere = {
-          text: t("screen_prices.best_seen", [label, text]),
+      const label = isEach ? item : `${count}x ${item}`;
+      const bestText = t("screen_prices.best_seen", [label, text]);
+      rows.push({
+        mark: {
+          left: (area.x - client.x + inFrame.x + inFrame.width) * toCss,
+          top: inFrame.y * toCss,
+          width: 0,
+          height: inFrame.height * toCss,
+          text,
           color,
-          value,
-        };
-      }
-      marks.push({
-        left: (area.x - client.x + inFrame.x + inFrame.width) * toCss,
-        top: inFrame.y * toCss,
-        width: 0,
-        height: inFrame.height * toCss,
-        text,
-        color,
-        isUnsure,
-        value: isUnsure ? 0 : value,
+          isUnsure,
+        },
+        best: isUnsure || !value ? null : { text: bestText, color, value },
+        recipes,
+        shares: showRunes
+          ? goldShares(image, scaleRect(strip.row, 1 / scale), client.height)
+          : [],
       });
     }
-    if (!marks.length) return t("screen_prices.no_expedition");
+    if (!rows.length) return t("screen_prices.no_expedition");
+
+    const gilded = showRunes
+      ? findGildedPlaces(
+          rows.map(({ shares, recipes }) => ({
+            shares,
+            runes: countRunes(recipes),
+          })),
+        )
+      : [];
+    let bestHere: BestReward | null = null;
+    for (const row of rows) {
+      const { mark, recipes } = row;
+      const names = gildedRunes(recipes, row.shares, gilded);
+      mark.runes = names.map((name) => ({
+        name,
+        rating: rateRune(widget.value, name),
+      }));
+      const count = countRunes(recipes);
+      mark.runeCount = count !== null && count >= MANY_RUNES ? count : null;
+      // A bad rune stays for the rest of the chain, whatever the reward is
+      if (mark.runes.some(({ rating }) => rating === "bad")) row.best = null;
+      if (row.best && row.best.value > (bestHere?.value ?? 0)) {
+        bestHere = row.best;
+      }
+    }
     if (isCurrent() && bestHere && bestHere.value > (best.value?.value ?? 0)) {
       best.value = bestHere;
     }
     const highest = best.value?.value ?? 0;
     return {
       type: "expedition",
-      marks: marks.map((mark) => ({
+      marks: rows.map(({ mark, best }) => ({
         ...mark,
-        isBest: highest > 0 && mark.value === highest,
+        isBest: highest > 0 && best?.value === highest,
       })),
     };
   }

@@ -30,6 +30,7 @@ describe("priceOfReward", () => {
       price: { min: 1.5, max: 1.5, isUnsure: false },
       isEach: false,
       isRandom: false,
+      englishName: "Gemcutter's Prism",
     });
   });
 

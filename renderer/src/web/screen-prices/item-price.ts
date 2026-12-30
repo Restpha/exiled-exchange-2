@@ -86,6 +86,7 @@ export interface RewardPrice {
   isEach: boolean;
   /** whether it is one of many items, so the price can be any of the range */
   isRandom: boolean;
+  englishName?: string;
 }
 
 const WEAPONS = {
@@ -204,5 +205,6 @@ export function priceOfReward(
     },
     isEach,
     isRandom: false,
+    englishName: variants[0].refName,
   };
 }

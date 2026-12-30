@@ -58,6 +58,9 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
 - Expedition: finds the rows of the "Runeshape Combinations" panel, reads their
   text with tesseract.js, and looks up the name in the game data. It reads them
   again after the user scrolled the list.
+  A rune in a gold frame gets its name from `runeshapes.json`, the list of
+  recipes by Endre-Tonnessen (MIT, the license is in the file), because a reward
+  always has the same runes. Update it when the game changes its recipes.
 - Ritual: finds the grid of the "Favours" window by its lines, and compares what
   is in it with the art of all uniques and omens in
   `renderer/public/data/item-art.dat`.

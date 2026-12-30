@@ -17,6 +17,64 @@
         >{{ source === "both" ? t(":both") : source }}</ui-radio
       >
     </div>
+    <div class="mb-1 text-lg">{{ t(":runes") }}</div>
+    <div class="mb-2 italic text-gray-500">{{ t(":runes_help") }}</div>
+    <ui-checkbox v-model="widget.showRunes" class="mb-2">{{
+      t(":show_runes")
+    }}</ui-checkbox>
+    <div v-if="widget.showRunes" class="mb-8">
+      <div class="mb-2 flex gap-2">
+        <select
+          v-model="widget.runeProfile"
+          class="w-32 rounded bg-gray-900 px-1"
+        >
+          <option v-for="(item, i) in widget.runeProfiles" :key="i" :value="i">
+            {{ item.name }}
+          </option>
+        </select>
+        <input
+          v-model="profile.name"
+          class="w-32 rounded bg-gray-900 px-1"
+          :placeholder="t(':profile_name')"
+        />
+        <button class="btn" @click="addProfile">
+          {{ t(":profile_new") }}
+        </button>
+        <button
+          v-if="widget.runeProfiles.length > 1"
+          class="btn"
+          @click="removeProfile"
+        >
+          {{ t(":profile_delete") }}
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-1">
+        <button
+          v-for="rune in RUNES"
+          :key="rune"
+          class="rounded border bg-gray-900 px-1 capitalize"
+          :class="RATING_STYLE[profile.ratings[rune] ?? 'neutral']"
+          @click="rateNext(rune)"
+          @mouseenter="pointed = rune"
+        >
+          {{ rune }}
+        </button>
+      </div>
+      <div class="mt-1 flex gap-3">
+        <span
+          v-for="rating in RUNE_RATINGS"
+          :key="rating"
+          :class="RATING_STYLE[rating]"
+          >{{ t(`:rune_${rating}`) }}</span
+        >
+      </div>
+      <div class="mt-1 h-12 text-gray-400">
+        <template v-if="pointed"
+          ><span class="capitalize">{{ pointed }}</span> :
+          {{ t(`:effect_${pointed}`) }}</template
+        >
+      </div>
+    </div>
     <div class="mb-1 text-lg">{{ t(":tiers") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":tiers_help") }}</div>
     <div class="mb-4 flex flex-col gap-2">
@@ -51,15 +109,19 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useI18nNs } from "@/web/i18n";
+import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import UiRadio from "@/web/ui/UiRadio.vue";
 import HotkeysGeneric, { HotkeySchema } from "../settings/HotkeysGeneric.vue";
 import { _configModelValue, configProp, findWidget } from "../settings/utils";
+import { RUNES } from "./runeshapes";
 import {
   defaultTiers,
   PRICE_SOURCES,
+  RUNE_RATINGS,
   type PriceTier,
+  type RuneRating,
   type ScreenPricesWidget,
 } from "./widget";
 
@@ -81,6 +143,39 @@ const hotkeys = computed<HotkeySchema[]>(() => [
     config: _configModelValue(widget.value, "ritualKey"),
   },
 ]);
+
+const RATING_STYLE: Record<RuneRating, string> = {
+  neutral: "border-gray-600 text-gray-500",
+  great: "border-teal-400 text-teal-400",
+  good: "border-green-500 text-green-500",
+  bad: "border-red-500 text-red-500",
+};
+
+const pointed = ref<string | null>(null);
+
+const profile = computed(
+  () => widget.value.runeProfiles[widget.value.runeProfile],
+);
+
+function rateNext(rune: string) {
+  const { ratings } = profile.value;
+  const at = RUNE_RATINGS.indexOf(ratings[rune] ?? "neutral");
+  ratings[rune] = RUNE_RATINGS[(at + 1) % RUNE_RATINGS.length];
+}
+
+function addProfile() {
+  const { name, ratings } = profile.value;
+  widget.value.runeProfiles.push({
+    name: `${name} 2`,
+    ratings: { ...ratings },
+  });
+  widget.value.runeProfile = widget.value.runeProfiles.length - 1;
+}
+
+function removeProfile() {
+  widget.value.runeProfiles.splice(widget.value.runeProfile, 1);
+  widget.value.runeProfile = 0;
+}
 
 function setMin(tier: PriceTier, e: Event) {
   const input = e.target as HTMLInputElement;
