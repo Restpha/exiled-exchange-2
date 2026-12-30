@@ -78,7 +78,7 @@
     <div class="mb-1 text-lg">{{ t(":taken_title") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":taken_help") }}</div>
     <ui-checkbox v-model="readClientLog">{{ t(":read_log") }}</ui-checkbox>
-    <div class="mb-8 mt-1 break-all text-gray-500">
+    <div class="mb-8 mt-1 break-words text-gray-500">
       <template v-if="readClientLog && isLogRead">
         <div v-if="!logFile" class="text-red-400">{{ t(":log_missing") }}</div>
         <template v-else>
