@@ -28,10 +28,15 @@ export interface ScreenPricesWidget extends Widget {
   runeProfiles: RuneProfile[];
   /** which of them is in use */
   runeProfile: number;
+  /** forgets the runes that were taken */
+  resetRunesKey: string | null;
+  /** those that differ from the ratings in `rumours.ts` */
+  rumourRatings: Record<string, RuneRating | undefined>;
 }
 
 export const EXPEDITION_TARGET = "screen-prices:expedition";
 export const RITUAL_TARGET = "screen-prices:ritual";
+export const RESET_RUNES_TARGET = "screen-prices:reset-runes";
 
 export function defaultTiers(): PriceTier[] {
   return [

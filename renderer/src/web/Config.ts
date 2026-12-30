@@ -12,6 +12,7 @@ import {
   defaultRuneProfile,
   defaultTiers,
   EXPEDITION_TARGET,
+  RESET_RUNES_TARGET,
   RITUAL_TARGET,
   type ScreenPricesWidget,
 } from "./screen-prices/widget";
@@ -752,6 +753,11 @@ function upgradeConfig(_config: Config): Config {
     w.showRunes ??= true;
     w.runeProfiles ??= [defaultRuneProfile()];
     w.runeProfile ??= 0;
+    w.rumourRatings ??= {};
+    if (w.resetRunesKey === undefined) {
+      const isUsed = JSON.stringify(config).includes('"Shift + F6"');
+      w.resetRunesKey = isUsed ? null : "Shift + F6";
+    }
   }
 
   /* eslint-enable */
@@ -845,6 +851,7 @@ function getConfigForHost(): HostConfig {
   for (const [shortcut, target] of [
     [screenPrices.expeditionKey, EXPEDITION_TARGET],
     [screenPrices.ritualKey, RITUAL_TARGET],
+    [screenPrices.resetRunesKey, RESET_RUNES_TARGET],
   ] as const) {
     if (shortcut) {
       actions.push({

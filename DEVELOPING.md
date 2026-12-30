@@ -61,6 +61,10 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
   A rune in a gold frame gets its name from `runeshapes.json`, the list of
   recipes by Endre-Tonnessen (MIT, the license is in the file), because a reward
   always has the same runes. Update it when the game changes its recipes.
+  A click on a reward remembers its runes until the next map.
+- Rumours: without such a panel, the same key looks for the paper of the
+  "Uncharted Waters" panel on the Atlas and reads its lines. `rumours.ts` has all
+  rumours, their ratings, and what they can drop.
 - Ritual: finds the grid of the "Favours" window by its lines, and compares what
   is in it with the art of all uniques and omens in
   `renderer/public/data/item-art.dat`.

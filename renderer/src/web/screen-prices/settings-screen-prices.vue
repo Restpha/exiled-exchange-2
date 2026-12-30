@@ -75,6 +75,28 @@
         >
       </div>
     </div>
+    <div class="mb-1 text-lg">{{ t(":taken_title") }}</div>
+    <div class="mb-2 italic text-gray-500">{{ t(":taken_help") }}</div>
+    <ui-checkbox v-model="readClientLog" class="mb-8">{{
+      t(":read_log")
+    }}</ui-checkbox>
+    <div class="mb-1 text-lg">{{ t(":rumours") }}</div>
+    <div class="mb-2 italic text-gray-500">{{ t(":rumours_help") }}</div>
+    <div class="flex flex-wrap gap-1">
+      <button
+        v-for="rumour in RUMOURS"
+        :key="rumour.id"
+        class="rounded border bg-gray-900 px-1"
+        :class="RATING_STYLE[ratingOf(rumour)]"
+        @click="widget.rumourRatings[rumour.id] = nextRating(ratingOf(rumour))"
+        @mouseenter="pointedRumour = rumour.id"
+      >
+        {{ rumour.text }}
+      </button>
+    </div>
+    <div class="mb-6 mt-1 h-12 text-gray-400">
+      {{ pointedRumour && t(`:rumour_${pointedRumour}`) }}
+    </div>
     <div class="mb-1 text-lg">{{ t(":tiers") }}</div>
     <div class="mb-2 italic text-gray-500">{{ t(":tiers_help") }}</div>
     <div class="mb-4 flex flex-col gap-2">
@@ -114,7 +136,13 @@ import { useI18nNs } from "@/web/i18n";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import UiRadio from "@/web/ui/UiRadio.vue";
 import HotkeysGeneric, { HotkeySchema } from "../settings/HotkeysGeneric.vue";
-import { _configModelValue, configProp, findWidget } from "../settings/utils";
+import {
+  _configModelValue,
+  configModelValue,
+  configProp,
+  findWidget,
+} from "../settings/utils";
+import { RUMOURS, type Rumour } from "./rumours";
 import { RUNES } from "./runeshapes";
 import {
   defaultTiers,
@@ -142,6 +170,10 @@ const hotkeys = computed<HotkeySchema[]>(() => [
     translationKey: "screen_prices.ritual_key",
     config: _configModelValue(widget.value, "ritualKey"),
   },
+  {
+    translationKey: "screen_prices.reset_key",
+    config: _configModelValue(widget.value, "resetRunesKey"),
+  },
 ]);
 
 const RATING_STYLE: Record<RuneRating, string> = {
@@ -153,14 +185,26 @@ const RATING_STYLE: Record<RuneRating, string> = {
 
 const pointed = ref<string | null>(null);
 
+const pointedRumour = ref<string | null>(null);
+
+const readClientLog = configModelValue(() => props.config, "readClientLog");
+
 const profile = computed(
   () => widget.value.runeProfiles[widget.value.runeProfile],
 );
 
 function rateNext(rune: string) {
   const { ratings } = profile.value;
-  const at = RUNE_RATINGS.indexOf(ratings[rune] ?? "neutral");
-  ratings[rune] = RUNE_RATINGS[(at + 1) % RUNE_RATINGS.length];
+  ratings[rune] = nextRating(ratings[rune] ?? "neutral");
+}
+
+function nextRating(rating: RuneRating): RuneRating {
+  const at = RUNE_RATINGS.indexOf(rating);
+  return RUNE_RATINGS[(at + 1) % RUNE_RATINGS.length];
+}
+
+function ratingOf({ id, rating }: Rumour): RuneRating {
+  return widget.value.rumourRatings[id] ?? rating;
 }
 
 function addProfile() {

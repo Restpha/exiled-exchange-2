@@ -1,6 +1,7 @@
 import { computed, shallowRef, watch, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Host } from "@/web/background/IPC";
+import { useClientLog } from "@/web/client-log/client-log";
 import { useLeagues } from "@/web/background/Leagues";
 import { displayRounding, usePoeninja } from "@/web/background/Prices";
 import { loadArtLibrary } from "./art-library";
@@ -34,13 +35,18 @@ import {
   combinePrices,
   loadScoutPrices,
   scoutPriceOf,
+  type Price,
   type ScoutPrices,
 } from "./price-source";
+import { cutTextLines, findRumourPaper } from "./rumour-panel";
+import { findRumour, type Rumour } from "./rumours";
 import { recipesOf } from "./runeshapes";
 import type { Rect } from "./pixels";
+import { TakenRunes } from "./taken-runes";
 import { readLine } from "./text-reader";
 import {
   EXPEDITION_TARGET,
+  RESET_RUNES_TARGET,
   RITUAL_TARGET,
   rateRune,
   tierColor,
@@ -74,8 +80,14 @@ export interface Mark extends Place {
   isBest?: boolean;
   isUnsure?: boolean;
   /** those that also count for all later Remnants */
-  runes?: Array<{ name: string; rating: RuneRating }>;
+  runes?: Array<{ name: string; rating: RuneRating | "taken" }>;
   runeCount?: number | null;
+  /** of a rumour */
+  rating?: RuneRating;
+  /** whether it ends at `left`, for want of space on the other side */
+  isLeftOf?: boolean;
+  /** where a click takes the reward */
+  row?: Place;
 }
 
 /** The best reward of a list, of which only a part is on the screen. */
@@ -86,7 +98,7 @@ interface BestReward {
 }
 
 type Shown =
-  | { type: "expedition"; marks: Mark[] }
+  | { type: "expedition"; marks: Mark[]; lines: string[]; taken: string[] }
   | { type: "ritual"; marks: Mark[]; window: Place };
 
 async function timeout(ms: number): Promise<null> {
@@ -99,6 +111,15 @@ async function timeout(ms: number): Promise<null> {
 
 function isDoubtful(price: PriceRange | null): boolean {
   return price !== null && price.isUnsure && price.max >= MIN_WARN;
+}
+
+function isInside(place: Place, x: number, y: number): boolean {
+  const { left, top, width, height } = place;
+  return x >= left && x < left + width && y >= top && y < top + height;
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function scaleRect({ x, y, width, height }: Rect, scale: number): Rect {
@@ -116,6 +137,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
 
   const leagues = useLeagues();
   let scout: ScoutPrices = new Map();
+  const { zoneSeed } = useClientLog();
+  const taken = new TakenRunes();
 
   const shown = shallowRef<Shown | null>(null);
   const note = shallowRef<string | null>(null);
@@ -255,6 +278,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const { showRunes, tiers } = widget.value;
     const rows: Array<{
       mark: Mark;
+      line: string;
       best: BestReward | null;
       recipes: string[][];
       shares: number[];
@@ -292,7 +316,14 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
           text,
           color,
           isUnsure,
+          row: {
+            left: (area.x - client.x + strip.row.x / scale) * toCss,
+            top: (strip.row.y / scale) * toCss,
+            width: (strip.row.width / scale) * toCss,
+            height: (strip.row.height / scale) * toCss,
+          },
         },
+        line: reward ? label : line,
         best: isUnsure || !value ? null : { text: bestText, color, value },
         recipes,
         shares: showRunes
@@ -300,7 +331,14 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
           : [],
       });
     }
-    if (!rows.length) return t("screen_prices.no_expedition");
+    if (!rows.length) {
+      return (
+        (await readRumours(frame, isCurrent)) ??
+        t("screen_prices.no_expedition")
+      );
+    }
+    const lines = rows.map((row) => row.line);
+    const known = taken.get(zoneSeed.value, performance.now(), lines);
 
     const gilded = showRunes
       ? findGildedPlaces(
@@ -316,7 +354,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       const names = gildedRunes(recipes, row.shares, gilded);
       mark.runes = names.map((name) => ({
         name,
-        rating: rateRune(widget.value, name),
+        rating: known.includes(name) ? "taken" : rateRune(widget.value, name),
       }));
       const count = countRunes(recipes);
       mark.runeCount = count !== null && count >= MANY_RUNES ? count : null;
@@ -336,7 +374,81 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
         ...mark,
         isBest: highest > 0 && best?.value === highest,
       })),
+      lines,
+      taken: known,
     };
+  }
+
+  /** The rumours about an ocean area, before a logbook opens it. */
+  async function readRumours(
+    frame: GameFrame,
+    isCurrent: () => boolean,
+  ): Promise<Shown | null> {
+    const { client } = frame;
+    const scale = SEARCH_WINDOW_HEIGHT / client.height;
+    const found = findRumourPaper(frame.read(client, scale));
+    if (!found) return null;
+
+    const paper = scaleRect(found, 1 / scale);
+    const toCss = window.innerHeight / client.height;
+    const isLeftOf = paper.x + paper.width / 2 > client.width / 2;
+    const marks: Mark[] = [];
+    for (const { place, image } of cutTextLines(
+      frame.read(client),
+      paper,
+      client.height,
+    )) {
+      if (!isCurrent()) break;
+      const rumour = findRumour(await readLine(image));
+      if (!rumour) continue;
+      marks.push({
+        left: (isLeftOf ? paper.x : paper.x + paper.width) * toCss,
+        isLeftOf,
+        top: place.y * toCss,
+        width: 0,
+        height: place.height * toCss,
+        color: null,
+        rating: widget.value.rumourRatings[rumour.id] ?? rumour.rating,
+        ...rumourText(rumour),
+      });
+    }
+    if (!marks.length) return null;
+    return { type: "expedition", marks, lines: [], taken: [] };
+  }
+
+  function rumourText({ id, drops }: Rumour): Pick<Mark, "text" | "isUnsure"> {
+    let best: { name: string; price: Price } | null = null;
+    for (const query of drops) {
+      const price = priceOf(query);
+      if (price && price.value > (best?.price.value ?? 0)) {
+        best = { name: query.name, price };
+      }
+    }
+    const text = t(`screen_prices.rumour_${id}`);
+    if (!best) return { text };
+    const { value, isUnsure } = best.price;
+    const price = priceText({ min: value, max: value, isUnsure });
+    return {
+      text: t("screen_prices.rumour_drop", [text, best.name, price]),
+      isUnsure,
+    };
+  }
+
+  /** Remembers the runes of the reward that the user clicked on. */
+  function takeRunes(x: number, y: number): string | undefined {
+    if (shown.value?.type !== "expedition") return;
+    const { marks, lines } = shown.value;
+    const clicked = marks.find(({ row }) => row && isInside(row, x, y));
+    if (!clicked?.runes) return;
+    const names = clicked.runes.flatMap(({ name }) =>
+      name === "?" ? [] : [name],
+    );
+    const now = performance.now();
+    taken.take(zoneSeed.value, lines, names, now);
+    const all = taken.get(zoneSeed.value, now);
+    if (names.length) {
+      return t("screen_prices.taken", [all.map(capitalize).join(", ")]);
+    }
   }
 
   function readRitual(
@@ -392,6 +504,12 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   }
 
   Host.onEvent("MAIN->CLIENT::widget-action", ({ target }) => {
+    if (target === RESET_RUNES_TARGET) {
+      taken.clear();
+      hide();
+      showNote(t("screen_prices.runes_reset"));
+      return;
+    }
     if (target !== EXPEDITION_TARGET && target !== RITUAL_TARGET) return;
     if (!Host.isElectron) return;
     const isRepeat = performance.now() - lastPress < REPEAT_MS;
@@ -407,20 +525,25 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
 
   Host.onEvent("MAIN->OVERLAY::game-input", (input) => {
     if (!shown.value && !isFollowing.value) return;
+    let takenNote: string | undefined;
     if (input.type === "key") {
       const { expeditionKey, ritualKey } = widget.value;
       if (input.key === expeditionKey || input.key === ritualKey) return;
-    } else if (input.type === "click" && shown.value?.type === "ritual") {
-      // The items stay in their places until the window closes or is rerolled
-      const { left, top, width, height } = shown.value.window;
+    } else if (input.type === "click") {
       const x = input.x * window.innerWidth;
       const y = input.y * window.innerHeight;
-      if (x >= left && x < left + width && y >= top && y < top + height) return;
+      // The items stay in their places until the window closes or is rerolled
+      if (shown.value?.type === "ritual") {
+        if (isInside(shown.value.window, x, y)) return;
+      } else {
+        takenNote = takeRunes(x, y);
+      }
     } else if (input.type === "wheel") {
       if (isFollowing.value) followScroll();
       return;
     }
     hide();
+    if (takenNote) showNote(takenNote);
   });
 
   const isActive = computed(() => shown.value !== null || isFollowing.value);

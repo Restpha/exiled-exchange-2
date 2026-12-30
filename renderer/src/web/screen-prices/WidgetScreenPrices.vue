@@ -4,7 +4,10 @@
       <div
         v-for="(mark, i) in shown.marks"
         :key="i"
-        :class="shown.type === 'ritual' ? $style.frame : $style.row"
+        :class="[
+          shown.type === 'ritual' ? $style.frame : $style.row,
+          mark.isLeftOf && $style.leftOf,
+        ]"
         :style="{
           left: `${mark.left}px`,
           top: `${mark.top}px`,
@@ -14,7 +17,7 @@
         }"
       >
         <span
-          :class="$style.price"
+          :class="[$style.price, mark.rating && $style[mark.rating]]"
           :style="{
             borderColor: mark.color ?? undefined,
             color: mark.color ?? undefined,
@@ -25,8 +28,13 @@
         <span
           v-for="rune in mark.runes"
           :key="rune.name"
-          :class="[$style.price, $style.rune, $style[rune.rating]]"
+          :class="[
+            $style.price,
+            $style.rune,
+            $style[rune.rating === 'taken' ? 'taken_rune' : rune.rating],
+          ]"
           ><i v-if="rune.rating === 'bad'" class="fas fa-times mr-1"></i
+          ><i v-if="rune.rating === 'taken'" class="fas fa-check mr-1"></i
           >{{ rune.name }}</span
         >
         <span v-if="mark.runeCount" :class="[$style.price, $style.count]">{{
@@ -34,6 +42,12 @@
         }}</span>
       </div>
     </template>
+    <div
+      v-if="shown?.type === 'expedition' && shown.taken.length"
+      :class="[$style.taken, $style.price]"
+    >
+      {{ t("screen_prices.taken", [shown.taken.join(", ")]) }}
+    </div>
     <div
       v-if="bestElsewhere"
       :class="$style.note"
@@ -75,6 +89,8 @@ export default {
         showRunes: true,
         runeProfiles: [defaultRuneProfile()],
         runeProfile: 0,
+        resetRunesKey: "Shift + F6",
+        rumourRatings: {},
       };
     },
   } satisfies WidgetSpec,
@@ -128,6 +144,12 @@ watch(isVisible, (value) => {
   padding-left: 4.6vh;
 }
 
+.leftOf {
+  padding-left: 0;
+  padding-right: 4.6vh;
+  transform: translateX(-100%);
+}
+
 .frame {
   position: absolute;
   display: flex;
@@ -177,6 +199,20 @@ watch(isVisible, (value) => {
 .bad {
   border-color: theme("colors.red.500");
   color: theme("colors.red.500");
+}
+
+.price.taken_rune {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.taken {
+  position: absolute;
+  top: 9vh;
+  left: 3vh;
+  padding: 0.4vh 0.8vh;
+  font-size: 1.6vh;
+  text-transform: capitalize;
 }
 
 .neutral,
