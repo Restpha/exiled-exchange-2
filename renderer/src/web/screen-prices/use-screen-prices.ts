@@ -187,11 +187,13 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       if (!name) continue;
       const reward = priceOfReward(await readLine(name), priceOf);
       if (!reward) continue;
-      const { price, isEach, name: item, count } = reward;
+      const { price, isEach, isRandom, name: item, count } = reward;
       const amount = price ? priceText(price) : t("screen_prices.no_price");
       const text = price && isEach ? t("screen_prices.each", [amount]) : amount;
-      const color = price && tierColor(widget.value.tiers, price.max);
-      const value = price?.max ?? 0;
+      // The most valuable item of a whole category is no likely reward
+      const value = isRandom ? 0 : (price?.max ?? 0);
+      const color =
+        price && !isRandom ? tierColor(widget.value.tiers, value) : null;
       if (value > (bestHere?.value ?? 0)) {
         const label = isEach ? item : `${count}x ${item}`;
         bestHere = {

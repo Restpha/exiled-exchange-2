@@ -23,7 +23,29 @@ describe("priceOfReward", () => {
       count: 3,
       price: { min: 1.5, max: 1.5 },
       isEach: false,
+      isRandom: false,
     });
+  });
+
+  it("gives the prices of all items that a unique can be", () => {
+    const uniques: Record<string, number> = {
+      "Andvarius": 0.1,
+      "Ventor's Gamble": 30,
+      "Headhunter": 90, // a belt
+    };
+    const uniquePrice: PriceOf = ({ ns, name }) =>
+      ns === "UNIQUE" ? uniques[name] : undefined;
+    expect(priceOfReward("Unique Ring", uniquePrice)).toEqual({
+      name: "Unique Ring",
+      count: 1,
+      price: { min: 0.1, max: 30 },
+      isEach: false,
+      isRandom: true,
+    });
+    expect(priceOfReward("1x Unique Jewellery", uniquePrice)?.price?.max).toBe(
+      90,
+    );
+    expect(priceOfReward("Unique Thing", uniquePrice)).toBeNull();
   });
 
   it("tells when it is the price of one", () => {

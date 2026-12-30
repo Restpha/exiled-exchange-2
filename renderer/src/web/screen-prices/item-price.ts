@@ -1,10 +1,13 @@
 import {
   GEM_NS_NAMES,
+  ITEM_BY_REF,
   ITEM_BY_TRANSLATED,
+  ITEMS_ITERATOR,
   ITEM_NS_NAMES,
   UNIQUE_NS_NAMES,
   type BaseType,
 } from "@/assets/data";
+import { ItemCategory } from "@/parser/meta";
 import {
   buildRewardIndex,
   findReward,
@@ -71,6 +74,80 @@ export interface RewardPrice {
   price: PriceRange | null;
   /** whether the size of the stack is not known, so this is the price of one */
   isEach: boolean;
+  /** whether it is one of many items, so the price can be any of the range */
+  isRandom: boolean;
+}
+
+const WEAPONS = {
+  "bow": [ItemCategory.Bow],
+  "crossbow": [ItemCategory.Crossbow],
+  "flail": [ItemCategory.Flail],
+  "one hand mace": [ItemCategory.OneHandedMace],
+  "quarterstaff": [ItemCategory.Warstaff],
+  "sceptre": [ItemCategory.Sceptre],
+  "spear": [ItemCategory.Spear],
+  "staff": [ItemCategory.Staff],
+  "talisman": [ItemCategory.Talisman],
+  "two hand mace": [ItemCategory.TwoHandedMace],
+  "wand": [ItemCategory.Wand],
+};
+const ARMOUR = {
+  "body armour": [ItemCategory.BodyArmour],
+  "boots": [ItemCategory.Boots],
+  "gloves": [ItemCategory.Gloves],
+  "helmet": [ItemCategory.Helmet],
+};
+const OFFHAND = {
+  buckler: [ItemCategory.Buckler],
+  focus: [ItemCategory.Focus],
+  quiver: [ItemCategory.Quiver],
+  shield: [
+    ItemCategory.TowerShield,
+    ItemCategory.CrestShield,
+    ItemCategory.Targe,
+  ],
+};
+const JEWELLERY = {
+  amulet: [ItemCategory.Amulet],
+  belt: [ItemCategory.Belt],
+  ring: [ItemCategory.Ring],
+};
+const UNIQUE_KINDS: Record<string, readonly ItemCategory[]> = {
+  ...WEAPONS,
+  ...ARMOUR,
+  ...OFFHAND,
+  ...JEWELLERY,
+  weapon: Object.values(WEAPONS).flat(),
+  armour: Object.values({ ...ARMOUR, ...OFFHAND }).flat(),
+  jewellery: Object.values(JEWELLERY).flat(),
+  charm: [ItemCategory.Charm],
+  flask: [ItemCategory.Flask],
+  jewel: [ItemCategory.Jewel],
+};
+
+/**
+ * Returns the prices of all items that a reward such as "Unique Ring" can be.
+ * TODO: only knows the words of the English game.
+ */
+function priceOfRandomUnique(
+  name: string,
+  priceOf: PriceOf,
+): RewardPrice | null {
+  const kind = /^unique (.+)$/i.exec(name)?.[1].toLowerCase();
+  if (!kind || !Object.hasOwn(UNIQUE_KINDS, kind)) return null;
+  const categories = UNIQUE_KINDS[kind];
+  const variants = [...ITEMS_ITERATOR('": "UNIQUE"')].filter((item) => {
+    const base = item.unique && ITEM_BY_REF("ITEM", item.unique.base)?.[0];
+    const category = base?.craftable?.category;
+    return category && categories.includes(category as ItemCategory);
+  });
+  return {
+    name,
+    count: 1,
+    price: variants.length ? priceOfVariants(variants, priceOf) : null,
+    isEach: false,
+    isRandom: true,
+  };
 }
 
 /** Returns null for a text that names no item. */
@@ -86,7 +163,7 @@ export function priceOfReward(
       ? findReward(index, reward.fullName)
       : null;
   const match = withLevel ?? findReward(index, reward.name);
-  if (!match) return null;
+  if (!match) return priceOfRandomUnique(reward.name, priceOf);
   const variants = ITEM_BY_TRANSLATED(match.ns, match.name);
   if (!variants) return null;
 
@@ -110,5 +187,6 @@ export function priceOfReward(
     count,
     price: price && { min: price.min * count, max: price.max * count },
     isEach,
+    isRandom: false,
   };
 }
