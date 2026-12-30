@@ -546,5 +546,24 @@
       "client_log_event": "Specific Log Event"
     },
     "wildcards_hint": "Supports simple wildcards (*)"
+  },
+  "screen_prices": {
+    "name": "Expedition & Ritual",
+    "expedition_key": "Expedition rewards",
+    "ritual_key": "Ritual favours",
+    "help": "Open the Runeshape Combinations or the Favours window and press its hotkey. Press it again, or Esc, to hide the prices. The prices come from poe.ninja, for the league you selected.",
+    "tiers": "Colors",
+    "tiers_help": "An item gets the color of the highest value that it reaches. In a Ritual, only items that reach one of them get a frame.",
+    "from": "From",
+    "divines": "Divine Orbs",
+    "reset": "Reset",
+    "no_price": "no price",
+    "each": "{0} each",
+    "no_expedition": "No Expedition rewards found on the screen",
+    "no_ritual": "No Ritual window found on the screen",
+    "no_prices": "No poe.ninja prices for this league",
+    "nothing_above": "Nothing reaches {0} div",
+    "unknown_items": "{0} not recognized (?)",
+    "failed": "Could not read the screen: {0}"
   }
 }

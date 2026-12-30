@@ -15,6 +15,7 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "6.x.x",
     "@sindresorhus/fnv1a": "^3.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@vueuse/core": "^11.0.0",
     "animate.css": "^4.1.1",
     "apexcharts": "^4.0.0",
@@ -26,6 +27,8 @@
     "object-hash": "^3.0.0",
     "sockette": "^2.0.6",
     "tailwindcss": "3.x.x",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0",
     "tippy.js": "^6.2.7",
     "vue": "3.2.37",
     "vue-i18n": "^10.0.8",

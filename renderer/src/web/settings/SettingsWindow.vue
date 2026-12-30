@@ -142,6 +142,7 @@ import SettingsItemSearch from "../item-search/settings-item-search.vue";
 import SettingsLeveling from "../leveling/settings-leveling.vue";
 import SettingsLibrary from "../library/settings-library.vue";
 import SettingsCounter from "../counter/settings-counter.vue";
+import SettingsScreenPrices from "../screen-prices/settings-screen-prices.vue";
 import { disableWidget, enableWidget, findWidget } from "./utils";
 
 function shuffle<T>(array: T[]): T[] {
@@ -355,7 +356,12 @@ function menuByType(type?: string) {
       return [
         [SettingsHotkeys, SettingsChat],
         [SettingsGeneral],
-        [SettingsPricecheck, SettingsMaps, SettingsItemcheck],
+        [
+          SettingsPricecheck,
+          SettingsScreenPrices,
+          SettingsMaps,
+          SettingsItemcheck,
+        ],
         [SettingsLeveling],
         [SettingsHelp, SettingsDebug, SettingsAbout],
       ];

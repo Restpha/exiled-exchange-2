@@ -8,6 +8,12 @@ import type { ItemCheckWidget } from "./item-check/widget";
 import type { ItemSearchWidget } from "./item-search/widget";
 import { registry as widgetRegistry } from "./overlay/widget-registry.js";
 import { LibraryWidget } from "./library/widget";
+import {
+  defaultTiers,
+  EXPEDITION_TARGET,
+  RITUAL_TARGET,
+  type ScreenPricesWidget,
+} from "./screen-prices/widget";
 
 const _config = shallowRef<Config | null>(null);
 let _lastSavedConfig: Config | null = null;
@@ -723,6 +729,23 @@ function upgradeConfig(_config: Config): Config {
     config.configVersion = 38;
   }
 
+  // NOTE: only in this fork, so without a configVersion that a later version
+  // of the original app would use for something else
+  if (!config.widgets.some((w) => w.wmType === "screen-prices")) {
+    const isUsed = (key: string) => JSON.stringify(config).includes(`"${key}"`);
+    config.widgets.push({
+      wmId: Math.max(0, ...config.widgets.map((_) => _.wmId)) + 1,
+      wmType: "screen-prices",
+      wmTitle: "",
+      wmWants: "hide",
+      wmZorder: null,
+      wmFlags: ["hide-on-focus", "menu::skip"],
+      expeditionKey: isUsed("F6") ? null : "F6",
+      ritualKey: isUsed("F7") ? null : "F7",
+      tiers: defaultTiers(),
+    });
+  }
+
   /* eslint-enable */
 
   return config as unknown as Config;
@@ -809,6 +832,19 @@ function getConfigForHost(): HostConfig {
       action: { type: "trigger-event", target: "delve-grid" },
       keepModKeys: true,
     });
+  }
+  const screenPrices = AppConfig("screen-prices") as ScreenPricesWidget;
+  for (const [shortcut, target] of [
+    [screenPrices.expeditionKey, EXPEDITION_TARGET],
+    [screenPrices.ritualKey, RITUAL_TARGET],
+  ] as const) {
+    if (shortcut) {
+      actions.push({
+        shortcut,
+        action: { type: "trigger-event", target },
+        keepModKeys: true,
+      });
+    }
   }
   for (const command of config.commands) {
     if (command.hotkey) {

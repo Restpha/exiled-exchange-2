@@ -496,5 +496,24 @@
     "output_folder": "Dossier de sortie",
     "output_file_help": "Quelques informations",
     "record_count": "Jets de session :"
+  },
+  "screen_prices": {
+    "name": "Expedition et Ritual",
+    "expedition_key": "Récompenses d'Expedition",
+    "ritual_key": "Faveurs de Ritual",
+    "help": "Ouvrez la fenêtre des combinaisons de runes ou celle des faveurs, puis appuyez sur sa touche. Appuyez de nouveau, ou sur Échap, pour masquer les prix. Les prix viennent de poe.ninja, pour la ligue sélectionnée.",
+    "tiers": "Couleurs",
+    "tiers_help": "Un objet prend la couleur de la plus haute valeur qu'il atteint. Dans un Ritual, seuls les objets qui atteignent l'une d'elles sont encadrés.",
+    "from": "À partir de",
+    "divines": "Divine Orbs",
+    "reset": "Réinitialiser",
+    "no_price": "pas de prix",
+    "each": "{0} l'unité",
+    "no_expedition": "Aucune récompense d'Expedition trouvée à l'écran",
+    "no_ritual": "Aucune fenêtre de Ritual trouvée à l'écran",
+    "no_prices": "Pas de prix poe.ninja pour cette ligue",
+    "nothing_above": "Rien n'atteint {0} div",
+    "unknown_items": "{0} non reconnu(s) (?)",
+    "failed": "Impossible de lire l'écran : {0}"
   }
 }

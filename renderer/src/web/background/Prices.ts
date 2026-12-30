@@ -1,5 +1,5 @@
 import { shallowRef, watch, readonly, computed } from "vue";
-import { createGlobalState } from "@vueuse/core";
+import { createGlobalState, until } from "@vueuse/core";
 import { Host } from "@/web/background/IPC";
 import { useLeagues } from "./Leagues";
 import { AppConfig } from "../Config";
@@ -242,6 +242,17 @@ export const usePoeninja = createGlobalState(() => {
     load();
   }
 
+  /** Returns whether there are prices, after it waited for them to load. */
+  async function ensurePrices(): Promise<boolean> {
+    lastInterestTime = Date.now();
+    if (isLoading.value) {
+      await until(isLoading).toBe(false, { timeout: 15_000 });
+    } else {
+      await load();
+    }
+    return PRICES_DB.length > 0;
+  }
+
   function selectedLeagueToUrl(proxy: boolean): string {
     const league = leagues.selectedId.value!;
     switch (league) {
@@ -457,6 +468,7 @@ export const usePoeninja = createGlobalState(() => {
     findPriceByQuery,
     autoCurrency,
     queuePricesFetch,
+    ensurePrices,
     cachedCurrencyByQuery,
     initialLoading: () => isLoading.value && !PRICES_DB.length,
     availableCoreCurrencies: readonly(availableCoreCurrencies),

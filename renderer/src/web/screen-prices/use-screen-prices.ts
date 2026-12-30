@@ -1,0 +1,266 @@
+import { computed, shallowRef, watch, type Ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { Host } from "@/web/background/IPC";
+import { displayRounding, usePoeninja } from "@/web/background/Prices";
+import { loadArtLibrary } from "./art-library";
+import { captureGame, type GameFrame } from "./capture";
+import {
+  cutRewardName,
+  findPaperStrips,
+  PANEL_SEARCH,
+  SEARCH_WINDOW_HEIGHT,
+} from "./expedition-panel";
+import { recognizeItems } from "./item-art";
+import {
+  priceOfReward,
+  priceOfVariants,
+  type PriceOf,
+  type PriceRange,
+} from "./item-price";
+import {
+  blackBar,
+  findRitualGrid,
+  RITUAL_COLUMNS,
+  RITUAL_ROWS,
+} from "./ritual-window";
+import { readLine } from "./text-reader";
+import {
+  EXPEDITION_TARGET,
+  RITUAL_TARGET,
+  tierColor,
+  type ScreenPricesWidget,
+} from "./widget";
+
+const NOTE_MS = 5000;
+/** The game counts a hotkey that is held down as a new press again and again. */
+const REPEAT_MS = 600;
+
+/** The places are in CSS pixels of the overlay. */
+interface Place {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface Mark extends Place {
+  text: string;
+  color: string | null;
+  isBest?: boolean;
+}
+
+type Shown =
+  | { type: "expedition"; marks: Mark[] }
+  | { type: "ritual"; marks: Mark[]; window: Place };
+
+export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
+  const { t } = useI18n();
+  const { findPriceByQuery, autoCurrency, ensurePrices } = usePoeninja();
+
+  const shown = shallowRef<Shown | null>(null);
+  const note = shallowRef<string | null>(null);
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastRun = 0;
+  let lastPress = -Infinity;
+
+  function showNote(text: string) {
+    note.value = text;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      note.value = null;
+    }, NOTE_MS);
+  }
+
+  function hide() {
+    lastRun += 1; // a run that did not end yet shows nothing
+    shown.value = null;
+    note.value = null;
+  }
+
+  const priceOf: PriceOf = (query) => {
+    const price = findPriceByQuery(query)?.primaryValue;
+    // The other prices are in Divine Orbs
+    return price ?? (query.name === "Divine Orb" ? 1 : undefined);
+  };
+
+  function priceText({ min, max }: PriceRange): string {
+    const text = (value: number) => {
+      const { min: amount, currency } = autoCurrency(value);
+      const unit = { div: "div", exalted: "ex", chaos: "c" }[currency];
+      return `${displayRounding(amount)} ${unit}`;
+    };
+    return max > min * 1.05 ? `${text(min)} – ${text(max)}` : text(max);
+  }
+
+  async function run(target: string) {
+    const isRitual = target === RITUAL_TARGET;
+    const type = isRitual ? "ritual" : "expedition";
+    const wasShown = shown.value?.type === type;
+    hide();
+    if (wasShown) return;
+
+    const id = lastRun;
+    let result: Shown | string;
+    try {
+      const frame = await captureGame();
+      const [hasPrices, art] = await Promise.all([
+        ensurePrices(),
+        isRitual ? loadArtLibrary() : null,
+      ]);
+      if (!hasPrices) {
+        result = t("screen_prices.no_prices");
+      } else {
+        result = art ? readRitual(frame, art) : await readExpedition(frame);
+      }
+    } catch (e) {
+      result = t("screen_prices.failed", [(e as Error).message]);
+    }
+    if (id !== lastRun) return;
+    if (typeof result === "string") {
+      showNote(result);
+    } else {
+      shown.value = result;
+    }
+  }
+
+  async function readExpedition(frame: GameFrame): Promise<Shown | string> {
+    const { client } = frame;
+    const area = {
+      x: client.x + blackBar(client),
+      y: client.y,
+      width: Math.min(client.width, client.height * PANEL_SEARCH.width),
+      height: client.height * PANEL_SEARCH.height,
+    };
+    const scale = SEARCH_WINDOW_HEIGHT / client.height;
+    const strips = findPaperStrips(
+      frame.read(area, scale),
+      SEARCH_WINDOW_HEIGHT,
+    );
+    const image = frame.read(area);
+    const toCss = window.innerHeight / client.height;
+
+    const marks: Array<Mark & { value: number }> = [];
+    for (const strip of strips) {
+      const inFrame = {
+        x: strip.x / scale,
+        y: strip.y / scale,
+        width: strip.width / scale,
+        height: strip.height / scale,
+      };
+      const name = cutRewardName(image, inFrame, client.height);
+      if (!name) continue;
+      const reward = priceOfReward(await readLine(name), priceOf);
+      if (!reward) continue;
+      const { price, isEach } = reward;
+      const text = price ? priceText(price) : t("screen_prices.no_price");
+      marks.push({
+        left: (area.x - client.x + inFrame.x + inFrame.width) * toCss,
+        top: inFrame.y * toCss,
+        width: 0,
+        height: inFrame.height * toCss,
+        text: price && isEach ? t("screen_prices.each", [text]) : text,
+        color: price && tierColor(widget.value.tiers, price.max),
+        value: price?.max ?? 0,
+      });
+    }
+    if (!marks.length) return t("screen_prices.no_expedition");
+    const best = Math.max(...marks.map((mark) => mark.value));
+    return {
+      type: "expedition",
+      marks: marks.map((mark) => ({
+        ...mark,
+        isBest: best > 0 && mark.value === best,
+      })),
+    };
+  }
+
+  function readRitual(
+    frame: GameFrame,
+    { art, items }: Awaited<ReturnType<typeof loadArtLibrary>>,
+  ): Shown | string {
+    const { client } = frame;
+    const image = frame.read(client);
+    const grid = findRitualGrid(image);
+    if (!grid) return t("screen_prices.no_ritual");
+
+    const toCss = window.innerHeight / client.height;
+    const place = (x: number, y: number, w: number, h: number): Place => ({
+      left: (grid.left + x * grid.cell) * toCss,
+      top: (grid.top + y * grid.cell) * toCss,
+      width: w * grid.cell * toCss,
+      height: h * grid.cell * toCss,
+    });
+
+    const { tiers } = widget.value;
+    const marks: Mark[] = [];
+    let unknown = 0;
+    let reached = 0;
+    for (const { x, y, w, h, art: found } of recognizeItems(image, grid, art)) {
+      if (!found) {
+        unknown += 1;
+        marks.push({ ...place(x, y, w, h), text: "?", color: null });
+        continue;
+      }
+      const price = priceOfVariants(items.get(found)!.variants, priceOf);
+      const color = price && tierColor(tiers, price.max);
+      if (!color) continue;
+      reached += 1;
+      marks.push({ ...place(x, y, w, h), text: priceText(price), color });
+    }
+
+    const notes = [];
+    if (!reached && tiers.length) {
+      const lowest = Math.min(...tiers.map((tier) => tier.min));
+      notes.push(t("screen_prices.nothing_above", [lowest]));
+    }
+    if (unknown) notes.push(t("screen_prices.unknown_items", [unknown]));
+    if (notes.length) showNote(notes.join(" · "));
+    return {
+      type: "ritual",
+      marks,
+      window: place(0, 0, RITUAL_COLUMNS, RITUAL_ROWS),
+    };
+  }
+
+  Host.onEvent("MAIN->CLIENT::widget-action", ({ target }) => {
+    if (target !== EXPEDITION_TARGET && target !== RITUAL_TARGET) return;
+    if (!Host.isElectron) return;
+    const isRepeat = performance.now() - lastPress < REPEAT_MS;
+    lastPress = performance.now();
+    if (!isRepeat) run(target);
+  });
+
+  Host.onEvent("MAIN->OVERLAY::focus-change", (state) => {
+    if (!state.game) hide();
+  });
+
+  Host.onEvent("MAIN->OVERLAY::game-input", (input) => {
+    if (!shown.value) return;
+    if (input.type === "key") {
+      const { expeditionKey, ritualKey } = widget.value;
+      if (input.key === expeditionKey || input.key === ritualKey) return;
+    } else if (input.type === "click" && shown.value.type === "ritual") {
+      // The items stay in their places until the window closes or is rerolled
+      const { left, top, width, height } = shown.value.window;
+      const x = input.x * window.innerWidth;
+      const y = input.y * window.innerHeight;
+      if (x >= left && x < left + width && y >= top && y < top + height) return;
+    } else if (input.type === "wheel" && shown.value.type === "ritual") {
+      return;
+    }
+    hide();
+  });
+
+  watch(shown, (value) => {
+    Host.sendEvent({
+      name: "OVERLAY->MAIN::watch-input",
+      payload: { enabled: value !== null },
+    });
+  });
+
+  return {
+    shown,
+    note,
+    isVisible: computed(() => shown.value !== null || note.value !== null),
+  };
+}
