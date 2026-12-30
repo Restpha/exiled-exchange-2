@@ -568,7 +568,7 @@
     "taken": "Runes prises : {0}",
     "runes_reset": "Runes prises oubliées",
     "taken_title": "Runes déjà prises",
-    "taken_help": "Les runes ne se cumulent pas. Quand les prix sont affichés, cliquez sur le lot à prendre : ses runes à cadre doré seront barrées dans les listes suivantes. Une nouvelle carte remet tout à zéro si l'application lit le journal du jeu. Sinon, utilisez la touche ci-dessus.",
+    "taken_help": "Les runes ne se cumulent pas. Quand les prix sont affichés, cliquez sur le lot à prendre : ses runes à cadre doré seront barrées dans les listes suivantes. Une nouvelle carte remet tout à zéro si l'application lit le journal du jeu. Sinon, c'est fait après 4 minutes sans liste, ou avec la touche ci-dessus.",
     "read_log": "Lire le journal du jeu",
     "rumours": "Rumeurs des logbooks",
     "rumours_help": "Ouvrez le panneau Uncharted Waters sur l'Atlas et appuyez sur la touche d'Expedition : chaque rumeur affiche ce qu'elle annonce et le prix du jour de ce qu'elle peut donner. Jeu en anglais seulement. Cliquez sur une rumeur pour changer sa note.",

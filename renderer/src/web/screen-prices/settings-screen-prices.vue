@@ -131,7 +131,7 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18nNs } from "@/web/i18n";
 import UiCheckbox from "@/web/ui/UiCheckbox.vue";
 import UiRadio from "@/web/ui/UiRadio.vue";
@@ -147,6 +147,7 @@ import { RUNES } from "./runeshapes";
 import {
   defaultTiers,
   PRICE_SOURCES,
+  resetKeyFor,
   RUNE_RATINGS,
   type PriceTier,
   type RuneRating,
@@ -175,6 +176,17 @@ const hotkeys = computed<HotkeySchema[]>(() => [
     config: _configModelValue(widget.value, "resetRunesKey"),
   },
 ]);
+
+// Someone who changes the first key expects the second one to go with it
+watch(
+  () => widget.value.expeditionKey,
+  (key, oldKey) => {
+    const oldResetKey = resetKeyFor(oldKey);
+    if (oldResetKey && widget.value.resetRunesKey === oldResetKey) {
+      widget.value.resetRunesKey = resetKeyFor(key) ?? oldResetKey;
+    }
+  },
+);
 
 const RATING_STYLE: Record<RuneRating, string> = {
   neutral: "border-gray-600 text-gray-500",

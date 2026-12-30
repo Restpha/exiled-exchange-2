@@ -90,6 +90,7 @@ export default {
         runeProfiles: [defaultRuneProfile()],
         runeProfile: 0,
         resetRunesKey: "Shift + F6",
+        isResetKeyMatched: true,
         rumourRatings: {},
       };
     },

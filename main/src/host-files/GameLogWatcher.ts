@@ -76,6 +76,7 @@ export class GameLogWatcher {
         await this._state.file.close();
         this._state = null;
       }
+      this._wantedPath = null;
       return;
     }
 

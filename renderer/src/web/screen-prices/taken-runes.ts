@@ -5,7 +5,8 @@ interface Choice {
   runes: string[];
 }
 
-const FORGET_MS = 20 * 60 * 1000;
+/** From one Remnant to the next takes less, and to the next map mostly more. */
+const FORGET_MS = 4 * 60 * 1000;
 
 /** Whether half of the lines are the same, as the list can be scrolled. */
 function isSameList(a: string[], b: string[]): boolean {

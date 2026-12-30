@@ -618,7 +618,7 @@
     "taken": "Runes taken: {0}",
     "runes_reset": "Forgot the runes taken",
     "taken_title": "Runes already taken",
-    "taken_help": "Runes do not stack. While the prices show, click a reward to take it: its runes in a gold frame are then crossed out in the next lists. A new map starts anew if the app reads the log of the game. Otherwise, press the key above.",
+    "taken_help": "Runes do not stack. While the prices show, click a reward to take it: its runes in a gold frame are then crossed out in the next lists. A new map starts anew if the app reads the log of the game. Otherwise, it does so after 4 minutes without a list, or with the key above.",
     "read_log": "Read the log of the game",
     "rumours": "Logbook rumours",
     "rumours_help": "Open the Uncharted Waters panel on the Atlas and press the Expedition key: each rumour shows what it stands for, and today's price of what it can drop. English game only. Click a rumour to change its rating.",
