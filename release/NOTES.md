@@ -1,9 +1,16 @@
-## Corrections
+Cette version reprend la 1.0.106 d'Exiled Exchange 2, par Kvan7.
 
-- **Touche pour oublier les runes prises :** elle suit maintenant la touche Expedition. Si tu utilises F7 pour l'Expedition, c'est Maj + F7. Avant, elle restait sur Maj + F6.
-- **Oubli automatique :** les runes prises sont oubliées après 4 minutes sans afficher de liste, au lieu de 20.
-- **Oubli à chaque nouvelle map :** avec « Lire le journal du jeu », l'application cherche maintenant le journal sur tous les disques, et dans toutes les bibliothèques Steam. Avant, elle ne regardait que dans deux dossiers du disque C.
-- **Réglages :** sous « Lire le journal du jeu », tu vois quel journal est lu, ou un message rouge s'il est introuvable.
+## Nouveautés de Kvan7
+
+- **Vérification des prix :** un nombre de résultats inexact s'affiche en orange, car des objets moins chers peuvent manquer dans la liste.
+- **Vérification des prix :** une icône d'information montre la complexité de la recherche.
+- **Recherche trop complexe :** le message d'erreur explique mieux quoi faire, et le bouton du navigateur propose aussi le navigateur externe.
+- **Filtres :** maintenir Maj multiplie par 10 le pas de réglage des valeurs.
+- **Mageblood :** le filtre des légendes en double n'est coché d'office que si le navigateur intégré est activé, car il demande d'être connecté.
+
+## Changements du fork
+
+Aucun : Expedition, Ritual, rumeurs et runes prises restent comme dans la version er.4.
 
 ## Installation
 
