@@ -108,3 +108,14 @@ sh testUpdate.sh
 ```
 
 Read the contents of `testUpdate.sh` to understand what it does. Running random scripts from the internet is not recommended so you really should read the code before running it.
+
+## New versions of Exiled Exchange 2
+
+The workflow `.github/workflows/upstream.yml` runs every morning at 6:00, Paris
+time. It merges a new version into a branch `upstream/vX.Y.Z`, runs the tests,
+and opens a pull request. It fails on a conflict, on a failed test, or when the
+new version changes `.github/workflows`: merge that version by hand.
+
+It needs the setting "Allow GitHub Actions to create and approve pull requests"
+(Settings, Actions, General). GitHub stops a schedule after 60 days without
+activity in the repository.

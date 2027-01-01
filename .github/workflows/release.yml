@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   check:
-    if: ${{ github.ref == 'refs/heads/master' || github.event_name == 'pull_request' }}
+    if: ${{ github.ref == 'refs/heads/master' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
