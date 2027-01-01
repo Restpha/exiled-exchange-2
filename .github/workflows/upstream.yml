@@ -1,0 +1,86 @@
+name: Upstream
+
+# Every morning, opens a pull request when Exiled Exchange 2 has a new version.
+# The merge of that pull request publishes the release (see release.yml).
+on:
+  schedule:
+    - cron: "0 6 * * *"
+      timezone: "Europe/Paris"
+  workflow_dispatch:
+
+concurrency: upstream
+
+permissions:
+  contents: read
+
+jobs:
+  # This job runs no code of the new version, because it can write.
+  merge:
+    if: ${{ github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.merge.outputs.branch }}
+      version: ${{ steps.merge.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/merge-upstream.sh
+
+  check:
+    needs: merge
+    if: ${{ needs.merge.outputs.branch != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.merge.outputs.branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: ./renderer
+      - run: npm ci
+        working-directory: ./main
+      - run: python3 versionCheck.py
+      - run: npx vitest run
+        working-directory: ./renderer
+      - run: npm run lint && npx prettier --check .
+        working-directory: ./renderer
+      - run: npm run build
+        working-directory: ./renderer
+      - run: npm run lint && npx prettier --check .
+        working-directory: ./main
+      - run: npm run build
+        working-directory: ./main
+
+  pull-request:
+    needs: [merge, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ needs.merge.outputs.branch }}
+      VERSION: ${{ needs.merge.outputs.version }}
+    steps:
+      - name: Open the pull request
+        run: |
+          body="Nouvelle version $VERSION d'[Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2/releases/tag/v$VERSION). La fusion sans conflit et les tests sont passés. La fusion de cette pull request publie la mise à jour. Utiliser « Create a merge commit », pas « Squash »."
+          if ! gh pr create --base master --head "$BRANCH" --title "Exiled Exchange 2 $VERSION" --body "$body"; then
+            echo "::error::La pull request n'a pas pu être ouverte. Activer Settings > Actions > General > Allow GitHub Actions to create and approve pull requests. La branche $BRANCH est prête."
+            exit 1
+          fi
+      # Builds the Setup without publishing it
+      - name: Try the Setup
+        run: gh workflow run release.yml --ref "$BRANCH"
