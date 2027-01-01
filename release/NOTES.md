@@ -1,16 +1,11 @@
-Cette version reprend la 1.0.106 d'Exiled Exchange 2, par Kvan7.
+## Corrections des runes d'Expedition
 
-## Nouveautés de Kvan7
-
-- **Vérification des prix :** un nombre de résultats inexact s'affiche en orange, car des objets moins chers peuvent manquer dans la liste.
-- **Vérification des prix :** une icône d'information montre la complexité de la recherche.
-- **Recherche trop complexe :** le message d'erreur explique mieux quoi faire, et le bouton du navigateur propose aussi le navigateur externe.
-- **Filtres :** maintenir Maj multiplie par 10 le pas de réglage des valeurs.
-- **Mageblood :** le filtre des légendes en double n'est coché d'office que si le navigateur intégré est activé, car il demande d'être connecté.
-
-## Changements du fork
-
-Aucun : Expedition, Ritual, rumeurs et runes prises restent comme dans la version er.4.
+- **Runes prises, d'un Remnant à l'autre :** quand deux Remnants proposaient plusieurs récompenses identiques, le deuxième choix effaçait le premier. Les deux sont maintenant comptés.
+- **Clic rapide :** un clic sur un lot compte aussi pendant que les prix se chargent.
+- **Prix affichés plus longtemps :** une touche ou un clic à côté de la liste ne les cache plus tant que la liste reste ouverte. Avant, le choix fait ensuite n'était pas compté.
+- **Changer d'avis :** tant que la liste reste ouverte, un clic sur un autre lot remplace le premier. Un clic droit ne compte plus comme un choix.
+- **Lecture :** « 5x Random Currency » était parfois mal lu, et sa rune Opulent n'apparaissait pas.
+- **Lots inconnus :** pour un lot que l'application ne reconnaît pas, comme « Undiscovered », les runes à cadre doré s'affichent avec un « ? ».
 
 ## Installation
 

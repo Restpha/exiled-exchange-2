@@ -153,7 +153,7 @@ type IpcGameInput = Event<
   | { type: "key"; key: string }
   | { type: "wheel" }
   /** as shares of the game window */
-  | { type: "click"; x: number; y: number }
+  | { type: "click"; x: number; y: number; isLeft: boolean }
 >;
 
 type IpcHostConfig = Event<"CLIENT->MAIN::update-host-config", HostConfig>;

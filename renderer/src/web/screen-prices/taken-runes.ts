@@ -1,17 +1,46 @@
-/** The runes that the user took from one "Runeshape Combinations" list. */
-interface Choice {
-  /** the lines that were on the screen, which tell one list from another */
+/** What was on the screen of a "Runeshape Combinations" list. */
+export interface ListView {
   lines: string[];
+  /** the places with a gold frame, which are the same in the whole list */
+  gilded: number[];
+}
+
+/** The runes that the user took from one list. */
+interface Choice {
+  /** one for each time the list was scrolled */
+  views: ListView[];
   runes: string[];
 }
 
 /** From one Remnant to the next takes less, and to the next map mostly more. */
 const FORGET_MS = 4 * 60 * 1000;
 
-/** Whether half of the lines are the same, as the list can be scrolled. */
-function isSameList(a: string[], b: string[]): boolean {
-  const same = a.filter((line) => b.includes(line)).length;
-  return same > 0 && same >= Math.min(a.length, b.length) / 2;
+/**
+ * Whether these are parts of the same list. The game has one order for all
+ * rewards, and Remnants often have some in common. Only parts of one list have
+ * the same lines with no others in between. One line may not have been read.
+ */
+export function isSameList(a: ListView, b: ListView): boolean {
+  if (a.gilded.join() !== b.gilded.join()) return false;
+  const inA = a.lines.flatMap((line, i) => (b.lines.includes(line) ? [i] : []));
+  const inB = b.lines.flatMap((line, i) => (a.lines.includes(line) ? [i] : []));
+  if (!inA.length) return false;
+
+  const around = (lines: string[], shared: number[]) => {
+    const last = shared[shared.length - 1];
+    return {
+      before: shared[0],
+      between: last - shared[0] + 1 - shared.length,
+      after: lines.length - 1 - last,
+    };
+  };
+  const [x, y] = [around(a.lines, inA), around(b.lines, inB)];
+  let others = x.between + y.between;
+  others += Math.min(x.before, y.before) + Math.min(x.after, y.after);
+  // All of one is in the other one, which has more: a shorter list
+  if (!x.before && !x.after) others += y.before + y.after;
+  if (!y.before && !y.after) others += x.before + x.after;
+  return others <= (inA.length >= 3 ? 1 : 0);
 }
 
 /**
@@ -23,18 +52,21 @@ export class TakenRunes {
   private lastUse = 0;
 
   /** `map` is a number of its own for each map, or 0 if it is not known. */
-  take(map: number, lines: string[], runes: string[], now: number) {
+  take(map: number, views: ListView[], runes: string[], now: number) {
     // With another reward of the same list, the first one was not taken
     const others = this.choices(map, now).filter(
-      (choice) => !isSameList(choice.lines, lines),
+      (choice) =>
+        !choice.views.some((a) => views.some((b) => isSameList(a, b))),
     );
-    this.maps.set(map, [...others, { lines, runes }]);
+    this.maps.set(map, [...others, { views, runes }]);
   }
 
-  /** Returns the runes from all lists but the one with these lines. */
-  get(map: number, now: number, lines: string[] = []): string[] {
+  /** Returns the runes from all lists but this one. */
+  get(map: number, now: number, view?: ListView): string[] {
     const runes = this.choices(map, now)
-      .filter((choice) => !isSameList(choice.lines, lines))
+      .filter(
+        ({ views }) => !view || !views.some((other) => isSameList(other, view)),
+      )
       .flatMap((choice) => choice.runes);
     return [...new Set(runes)];
   }

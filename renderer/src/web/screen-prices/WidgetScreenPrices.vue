@@ -48,16 +48,16 @@
     >
       {{ t("screen_prices.taken", [shown.taken.join(", ")]) }}
     </div>
+    <div v-if="note" :class="$style.note" class="widget-default-style">
+      {{ note }}
+    </div>
     <div
-      v-if="bestElsewhere"
+      v-else-if="bestElsewhere"
       :class="$style.note"
       :style="{ color: bestElsewhere.color ?? undefined }"
       class="widget-default-style"
     >
       <i class="fas fa-star mr-1"></i>{{ bestElsewhere.text }}
-    </div>
-    <div v-else-if="note" :class="$style.note" class="widget-default-style">
-      {{ note }}
     </div>
   </div>
 </template>

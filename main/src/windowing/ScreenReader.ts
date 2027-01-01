@@ -11,8 +11,8 @@ const KEY_NAMES = Object.fromEntries(
 );
 
 /**
- * Lets the overlay take a picture of the game window, once per key press or turn
- * of the mouse wheel, and tells it about input in the game while it shows
+ * Lets the overlay take a picture of the game window, once per key press, click
+ * or turn of the mouse wheel, and tells it about input in the game while it shows
  * something on top.
  */
 export class ScreenReader {
@@ -56,6 +56,8 @@ export class ScreenReader {
       const key = KEY_NAMES[e.keycode] ?? "";
       // Such as the hotkey of a price check
       if (e.ctrlKey || e.altKey || /^(Ctrl|Alt|Shift|Meta)/.test(key)) return;
+      // Whether the key closed what the overlay is about
+      this.allowOnce();
       this.send({ type: "key", key });
     });
     uIOhook.on("wheel", () => {
@@ -67,10 +69,12 @@ export class ScreenReader {
     uIOhook.on("mousedown", (e) => {
       if (!this.isWatching || !this.poeWindow.isActive) return;
       const { bounds } = this.poeWindow;
+      this.allowOnce();
       this.send({
         type: "click",
         x: (e.x - bounds.x) / bounds.width,
         y: (e.y - bounds.y) / bounds.height,
+        isLeft: e.button === 1,
       });
     });
   }
