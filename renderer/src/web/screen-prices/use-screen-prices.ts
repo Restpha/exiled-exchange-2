@@ -17,6 +17,7 @@ import {
   findGildedPlaces,
   gildedRunes,
   goldShares,
+  hasGold,
 } from "./gilded-runes";
 import { recognizeItems } from "./item-art";
 import {
@@ -42,7 +43,7 @@ import { cutTextLines, findRumourPaper } from "./rumour-panel";
 import { findRumour, type Rumour } from "./rumours";
 import { recipesOf } from "./runeshapes";
 import type { Rect } from "./pixels";
-import { TakenRunes } from "./taken-runes";
+import { TakenRunes, type ListView } from "./taken-runes";
 import { readLine } from "./text-reader";
 import {
   EXPEDITION_TARGET,
@@ -59,6 +60,10 @@ const NOTE_MS = 5000;
 const REPEAT_MS = 600;
 /** How long the mouse wheel has to rest before the list is read again. */
 const SCROLL_END_MS = 250;
+/** How long the game gets to close the list after a click or a key. */
+const CLOSE_MS = 500;
+/** Input that goes on does not put off that look for longer than this. */
+const MAX_CLOSE_MS = 1000;
 /** How long the prices of poe.ninja wait for those of poe2scout. */
 const SCOUT_WAIT_MS = 3000;
 /** Below this many Divine Orbs nobody cares whether a price is right. */
@@ -98,8 +103,20 @@ interface BestReward {
 }
 
 type Shown =
-  | { type: "expedition"; marks: Mark[]; lines: string[]; taken: string[] }
+  | {
+      type: "expedition";
+      marks: Mark[];
+      /** null for the rumours */
+      list: ListView | null;
+      taken: string[];
+    }
   | { type: "ritual"; marks: Mark[]; window: Place };
+
+/** Where the mouse was, in CSS pixels of the overlay. */
+interface Click {
+  x: number;
+  y: number;
+}
 
 async function timeout(ms: number): Promise<null> {
   return await new Promise((resolve) => {
@@ -147,6 +164,18 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   const best = shallowRef<BestReward | null>(null);
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  /** the parts of the list that were on the screen since the hotkey */
+  let views: ListView[] = [];
+  /** the rows on the screen, as `findPaperStrips` returned them */
+  let strips: Rect[] = [];
+  let isReading = false;
+  /** a click that came before the list was read */
+  let earlyClick: Click | null = null;
+  /** a click that only counts if the list is still there */
+  let unsureClick: Click | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  let closeBefore = 0;
+  let isChecking = false;
   let lastRun = 0;
   let lastPress = -Infinity;
 
@@ -161,6 +190,12 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   function hide() {
     lastRun += 1; // a run that did not end yet shows nothing
     clearTimeout(scrollTimer);
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+    isReading = isChecking = false;
+    earlyClick = unsureClick = null;
+    views = [];
+    strips = [];
     isFollowing.value = false;
     best.value = null;
     shown.value = null;
@@ -170,10 +205,76 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   function followScroll() {
     lastRun += 1;
     shown.value = null;
+    isReading = isChecking = false;
+    earlyClick = unsureClick = null;
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
       read("expedition", true);
     }, SCROLL_END_MS);
+  }
+
+  /** Looks a bit later whether the list is still on the screen. */
+  function checkSoon() {
+    const now = performance.now();
+    if (closeTimer === undefined) closeBefore = now + MAX_CLOSE_MS;
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(checkList, Math.min(CLOSE_MS, closeBefore - now));
+  }
+
+  async function checkList() {
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+    const id = lastRun;
+    isChecking = true;
+    const isOpen = await isListOpen().catch(() => false);
+    if (id !== lastRun) return;
+    isChecking = false;
+    const click = unsureClick;
+    unsureClick = null;
+    if (isOpen) {
+      if (click) onListClick(click);
+    } else if (earlyClick) {
+      shown.value = null; // the reading goes on, for what the click took
+      isFollowing.value = false;
+    } else {
+      hideList();
+    }
+  }
+
+  /** The list closed, but the note tells what was taken from it. */
+  function hideList() {
+    const text = note.value;
+    hide();
+    if (text) showNote(text);
+  }
+
+  async function isListOpen(): Promise<boolean> {
+    const frame = await captureGame();
+    const { strips: now } = findRows(frame);
+    const same = strips.filter((a) =>
+      now.some((b) => Math.abs(a.x - b.x) <= 4 && Math.abs(a.y - b.y) <= 3),
+    );
+    // Without strips, it is still waiting for the prices
+    if (!strips.length) return now.length > 0;
+    return same.length > 0 && same.length >= strips.length / 2;
+  }
+
+  /** The user clicked while the list was on the screen. */
+  function onListClick(click: Click) {
+    if (shown.value) {
+      const text = takeRunes(shown.value, click);
+      if (text) showNote(text);
+    } else {
+      earlyClick = click;
+      if (!isReading) {
+        // It waits for the mouse wheel, but the list can close now
+        clearTimeout(scrollTimer);
+        read("expedition", true);
+      }
+    }
+    checkSoon();
   }
 
   const priceOf: PriceOf = (query) => {
@@ -230,6 +331,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   async function read(type: Shown["type"], isScrolled: boolean) {
     const isRitual = type === "ritual";
     const id = lastRun;
+    isReading = true;
     let result: Shown | string;
     try {
       const frame = await captureGame();
@@ -248,19 +350,23 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       result = t("screen_prices.failed", [(e as Error).message]);
     }
     if (id !== lastRun) return;
+    isReading = false;
+    const click = earlyClick;
+    earlyClick = null;
     if (typeof result === "string") {
-      hide();
+      hideList();
       if (!isScrolled) showNote(result);
-    } else {
-      shown.value = result;
+      return;
     }
+    const isClosed = !isRitual && !isFollowing.value;
+    if (!isClosed) shown.value = result;
+    const text = click && takeRunes(result, click);
+    if (isClosed) hide();
+    if (text) showNote(text);
   }
 
-  async function readExpedition(
-    frame: GameFrame,
-    isCurrent: () => boolean,
-  ): Promise<Shown | string> {
-    const { client } = frame;
+  /** The rows of the "Runeshape Combinations" list, in a picture of it. */
+  function findRows({ client, read }: GameFrame) {
     const area = {
       x: client.x + blackBar(client),
       y: client.y,
@@ -268,10 +374,17 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       height: client.height * PANEL_SEARCH.height,
     };
     const scale = SEARCH_WINDOW_HEIGHT / client.height;
-    const strips = findPaperStrips(
-      frame.read(area, scale),
-      SEARCH_WINDOW_HEIGHT,
-    );
+    const strips = findPaperStrips(read(area, scale), SEARCH_WINDOW_HEIGHT);
+    return { area, scale, strips };
+  }
+
+  async function readExpedition(
+    frame: GameFrame,
+    isCurrent: () => boolean,
+  ): Promise<Shown | string> {
+    const { client } = frame;
+    const { area, scale, strips: found } = findRows(frame);
+    if (isCurrent()) strips = found;
     const image = frame.read(area);
     const toCss = window.innerHeight / client.height;
 
@@ -283,7 +396,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       recipes: string[][];
       shares: number[];
     }> = [];
-    for (const strip of strips) {
+    for (const strip of found) {
       if (!isCurrent()) break;
       const inFrame = scaleRect(strip, 1 / scale);
       const name = cutRewardName(image, inFrame, client.height);
@@ -291,7 +404,12 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       const line = await readLine(name);
       const reward = priceOfReward(line, priceOf);
       const recipes = showRunes ? recipesOf(line, reward?.englishName) : [];
-      if (!reward && !recipes.length) continue;
+      const shares = showRunes
+        ? goldShares(image, scaleRect(strip.row, 1 / scale), client.height)
+        : [];
+      // "Undiscovered", or a new recipe: its runes count all the same
+      const isUnknown = !reward && !recipes.length;
+      if (isUnknown && !(/\p{L}{6}/u.test(line) && hasGold(shares))) continue;
       const {
         price = null,
         isEach = false,
@@ -323,12 +441,10 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
             height: (strip.row.height / scale) * toCss,
           },
         },
-        line: reward ? label : line,
+        line: reward ? label : (recipes[0]?.join(" ") ?? line),
         best: isUnsure || !value ? null : { text: bestText, color, value },
         recipes,
-        shares: showRunes
-          ? goldShares(image, scaleRect(strip.row, 1 / scale), client.height)
-          : [],
+        shares,
       });
     }
     if (!rows.length) {
@@ -337,9 +453,6 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
         t("screen_prices.no_expedition")
       );
     }
-    const lines = rows.map((row) => row.line);
-    const known = taken.get(zoneSeed.value, performance.now(), lines);
-
     const gilded = showRunes
       ? findGildedPlaces(
           rows.map(({ shares, recipes }) => ({
@@ -348,6 +461,10 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
           })),
         )
       : [];
+    const list = { lines: rows.map((row) => row.line), gilded };
+    if (isCurrent()) views.push(list);
+    const known = taken.get(zoneSeed.value, performance.now(), list);
+
     let bestHere: BestReward | null = null;
     for (const row of rows) {
       const { mark, recipes } = row;
@@ -374,7 +491,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
         ...mark,
         isBest: highest > 0 && best?.value === highest,
       })),
-      lines,
+      list,
       taken: known,
     };
   }
@@ -413,7 +530,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       });
     }
     if (!marks.length) return null;
-    return { type: "expedition", marks, lines: [], taken: [] };
+    return { type: "expedition", marks, list: null, taken: [] };
   }
 
   function rumourText({ id, drops }: Rumour): Pick<Mark, "text" | "isUnsure"> {
@@ -435,18 +552,19 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
   }
 
   /** Remembers the runes of the reward that the user clicked on. */
-  function takeRunes(x: number, y: number): string | undefined {
-    if (shown.value?.type !== "expedition") return;
-    const { marks, lines } = shown.value;
-    const clicked = marks.find(({ row }) => row && isInside(row, x, y));
+  function takeRunes(from: Shown, { x, y }: Click): string | undefined {
+    if (from.type !== "expedition" || !from.list) return;
+    const clicked = from.marks.find(({ row }) => row && isInside(row, x, y));
     if (!clicked?.runes) return;
     const names = clicked.runes.flatMap(({ name }) =>
       name === "?" ? [] : [name],
     );
     const now = performance.now();
-    taken.take(zoneSeed.value, lines, names, now);
+    taken.take(zoneSeed.value, views, names, now);
     const all = taken.get(zoneSeed.value, now);
-    if (names.length) {
+    // Tells that a rune was not recognized, and so is not remembered
+    if (names.length < clicked.runes.length) all.push("?");
+    if (clicked.runes.length) {
       return t("screen_prices.taken", [all.map(capitalize).join(", ")]);
     }
   }
@@ -525,25 +643,39 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
 
   Host.onEvent("MAIN->OVERLAY::game-input", (input) => {
     if (!shown.value && !isFollowing.value) return;
-    let takenNote: string | undefined;
+    const isList =
+      isFollowing.value &&
+      !(shown.value?.type === "expedition" && !shown.value.list);
     if (input.type === "key") {
       const { expeditionKey, ritualKey } = widget.value;
       if (input.key === expeditionKey || input.key === ritualKey) return;
+      if (isList && input.key !== "Escape") {
+        checkSoon();
+        return;
+      }
     } else if (input.type === "click") {
       const x = input.x * window.innerWidth;
       const y = input.y * window.innerHeight;
       // The items stay in their places until the window closes or is rerolled
       if (shown.value?.type === "ritual") {
         if (isInside(shown.value.window, x, y)) return;
-      } else {
-        takenNote = takeRunes(x, y);
+      } else if (isList) {
+        if (!input.isLeft) {
+          checkSoon();
+        } else if (closeTimer === undefined && !isChecking) {
+          onListClick({ x, y });
+        } else {
+          // The list may have closed, and the click meant something else
+          unsureClick = { x, y };
+          checkList();
+        }
+        return;
       }
     } else if (input.type === "wheel") {
       if (isFollowing.value) followScroll();
       return;
     }
     hide();
-    if (takenNote) showNote(takenNote);
   });
 
   const isActive = computed(() => shown.value !== null || isFollowing.value);

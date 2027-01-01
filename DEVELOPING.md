@@ -62,6 +62,7 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
   recipes by Endre-Tonnessen (MIT, the license is in the file), because a reward
   always has the same runes. Update it when the game changes its recipes.
   A click on a reward remembers its runes until the next map.
+  After a click or a key, it takes another picture to see whether the list closed.
 - Rumours: without such a panel, the same key looks for the paper of the
   "Uncharted Waters" panel on the Atlas and reads its lines. `rumours.ts` has all
   rumours, their ratings, and what they can drop.

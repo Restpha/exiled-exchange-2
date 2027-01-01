@@ -84,6 +84,10 @@ export function goldShares(
   });
 }
 
+export function hasGold(shares: number[]): boolean {
+  return shares.some((share) => share >= MIN_SHARE);
+}
+
 /** Returns how many runes a reward has, or null if its recipes differ. */
 export function countRunes(recipes: string[][]): number | null {
   const counts = new Set(recipes.map((runes) => runes.length));

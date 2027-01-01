@@ -42,6 +42,7 @@ describe("recipesOf", () => {
     ]);
     expect(recipesOf("2x Chaos Orb")).not.toEqual(recipesOf("3x Chaos Orb"));
     expect(recipesOf("5x Random Currency")).toHaveLength(1);
+    expect(recipesOf("5% Random Currency")).toHaveLength(1);
   });
 
   it("tells the levels of a gem apart", () => {

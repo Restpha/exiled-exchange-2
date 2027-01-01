@@ -5,7 +5,7 @@ import {
   findRumourPaper,
 } from "@/web/screen-prices/rumour-panel";
 import { findRumour, RUMOURS } from "@/web/screen-prices/rumours";
-import { TakenRunes } from "@/web/screen-prices/taken-runes";
+import { isSameList, TakenRunes } from "@/web/screen-prices/taken-runes";
 import { resetKeyFor } from "@/web/screen-prices/widget";
 import en from "../../../public/data/en/app_i18n.json";
 import fr from "../../../public/data/fr/app_i18n.json";
@@ -85,28 +85,35 @@ describe("the panel", () => {
 });
 
 describe("TakenRunes", () => {
-  const first = ["3x Chaos Orb", "2x Chaos Orb", "1x Swift Alloy"];
-  const second = ["2x Divine Orb", "1x Regal Orb"];
+  const view = (lines: string[], gilded = [1]) => ({ lines, gilded });
+  const firstLines = ["3x Chaos Orb", "2x Chaos Orb", "1x Swift Alloy"];
+  const first = view(firstLines);
+  const second = view(["2x Divine Orb", "1x Regal Orb"]);
 
   it("knows the runes from other lists", () => {
     const taken = new TakenRunes();
-    taken.take(7, first, ["oath", "death"], 0);
+    taken.take(7, [first], ["oath", "death"], 0);
     expect(taken.get(7, 1, second)).toEqual(["oath", "death"]);
     expect(taken.get(7, 1, first)).toEqual([]);
-    taken.take(7, second, ["death", "opulent"], 2);
+    taken.take(7, [second], ["death", "opulent"], 2);
     expect(taken.get(7, 3)).toEqual(["oath", "death", "opulent"]);
   });
 
   it("replaces the choice from the same list, also when it is scrolled", () => {
     const taken = new TakenRunes();
-    taken.take(7, first, ["oath"], 0);
-    taken.take(7, [...first.slice(1), "1x Chaos Orb"], ["bond"], 1);
+    taken.take(7, [first], ["oath"], 0);
+    taken.take(
+      7,
+      [view([...firstLines.slice(1), "1x Chaos Orb"])],
+      ["bond"],
+      1,
+    );
     expect(taken.get(7, 2)).toEqual(["bond"]);
   });
 
   it("keeps the maps apart", () => {
     const taken = new TakenRunes();
-    taken.take(7, first, ["oath"], 0);
+    taken.take(7, [first], ["oath"], 0);
     expect(taken.get(8, 1)).toEqual([]);
     expect(taken.get(7, 2)).toEqual(["oath"]);
     taken.clear();
@@ -115,16 +122,42 @@ describe("TakenRunes", () => {
 
   it("forgets after a while when the map is not known", () => {
     const taken = new TakenRunes();
-    taken.take(0, first, ["oath"], 0);
+    taken.take(0, [first], ["oath"], 0);
     expect(taken.get(0, 60_000)).toEqual(["oath"]);
     expect(taken.get(0, 60 * 60_000)).toEqual([]);
   });
 
   it("keeps them from one Remnant to the next, not until the next map", () => {
     const taken = new TakenRunes();
-    taken.take(0, first, ["oath"], 0);
+    taken.take(0, [first], ["oath"], 0);
     expect(taken.get(0, 3 * 60_000)).toEqual(["oath"]);
     expect(taken.get(0, 8 * 60_000)).toEqual([]);
+  });
+
+  it("adds up the choices from lists with some rewards in common", () => {
+    const taken = new TakenRunes();
+    const other = view(["3x Chaos Orb", "5x Random Currency", "2x Chaos Orb"]);
+    taken.take(7, [first], ["oath"], 0);
+    taken.take(7, [other], ["bond"], 1);
+    expect(taken.get(7, 2)).toEqual(["oath", "bond"]);
+    // The same rewards, but the gold frame is at another place
+    taken.take(7, [view(firstLines, [2])], ["time"], 3);
+    expect(taken.get(7, 4)).toEqual(["oath", "bond", "time"]);
+  });
+
+  it("knows the same list with a line that was not read", () => {
+    const lines = ["3x A", "2x A", "1x A", "3x B", "2x B"];
+    const full = view(lines);
+    expect(isSameList(full, view(lines.filter((_, i) => i !== 2)))).toBe(true);
+    expect(isSameList(full, view(lines.slice(0, 3)))).toBe(false);
+    expect(isSameList(full, view([...lines.slice(3), "1x B"]))).toBe(true);
+  });
+
+  it("finds the same list again after scrolling past its first lines", () => {
+    const taken = new TakenRunes();
+    taken.take(7, [first, second], ["oath"], 0);
+    expect(taken.get(7, 1, first)).toEqual([]);
+    expect(taken.get(7, 1, second)).toEqual([]);
   });
 });
 

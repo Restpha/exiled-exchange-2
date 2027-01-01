@@ -23,9 +23,9 @@ export interface RewardIndex {
 }
 
 const DIGITS = "0-9IilOo|"; // the "1" of the game looks like an "i"
-// Without a real digit it needs the space, "Ixchel's Torment" has no quantity
+// The "x" can be read as "%". Without a real digit it needs the space, "Ixchel's Torment" has no quantity
 const LEADING_QUANTITY = new RegExp(
-  `^[^\\p{L}\\d|]*(?:(?=\\D{0,2}\\d)([${DIGITS}]{1,3})\\s?[xX×]\\s*|([${DIGITS}]{1,3})\\s?[xX×]\\s+)(?=\\S)`,
+  `^[^\\p{L}\\d|]*(?:(?=\\D{0,2}\\d)([${DIGITS}]{1,3})\\s?[xX×%]\\s*|([${DIGITS}]{1,3})\\s?[xX×%]\\s+)(?=\\S)`,
   "u",
 );
 // Runes that are close to the name are read as well, as a few odd characters
