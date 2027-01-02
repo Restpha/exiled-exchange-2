@@ -9,6 +9,8 @@ export interface ItemArt {
   art: string;
   w: number;
   h: number;
+  /** neither an omen nor a unique, which a Ritual sells far more often */
+  isGoods?: boolean;
   /** offsets of the pixels that the art covers, from its top left corner */
   offsets: Int32Array;
   /** their colors, 3 per pixel, around 0 and with a length of 1 */
@@ -424,16 +426,25 @@ export function recognizeItems(
       bySize.get(size)!.push({ item, score: compare(pictures[0], item).score });
     }
     for (const candidates of bySize.values()) {
-      const top = candidates
-        .sort((a, b) => b.score - a.score)
-        .slice(0, MAX_LOOKALIKES + 2)
-        .map(({ item }) => ({
-          item,
-          ...pictures
-            .map((p) => compare(p, item))
-            .reduce((a, b) => (b.score > a.score ? b : a)),
-        }))
-        .sort((a, b) => b.score - a.score);
+      const bestOf = (group: typeof candidates) =>
+        group
+          .sort((a, b) => b.score - a.score)
+          .slice(0, MAX_LOOKALIKES + 2)
+          .map(({ item }) => ({
+            item,
+            ...pictures
+              .map((p) => compare(p, item))
+              .reduce((a, b) => (b.score > a.score ? b : a)),
+          }))
+          .sort((a, b) => b.score - a.score);
+      const usual = bestOf(candidates.filter(({ item }) => !item.isGoods));
+      const goods = bestOf(candidates.filter(({ item }) => item.isGoods));
+      // Goods that look a bit like an omen or a unique cast no doubt on it
+      const isUsual =
+        usual.length > 0 && (!goods.length || usual[0].score >= goods[0].score);
+      const top = isUsual
+        ? usual
+        : [...usual, ...goods].sort((a, b) => b.score - a.score);
       const [best, second] = top;
       const { item, score } = best;
       if (score < MIN_HIDDEN && cellsWithGround(x, y, item) < item.w * item.h)

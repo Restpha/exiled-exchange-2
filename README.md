@@ -9,7 +9,7 @@
 >
 > - **F6, Expedition:** prices of the "Runeshape Combinations" rewards, the runes in a gold frame, and the runes already taken.
 > - **F6, Atlas:** what each logbook rumour of the "Uncharted Waters" panel stands for.
-> - **F7, Ritual:** colored frames around the valuable uniques and omens.
+> - **F7, Ritual:** colored frames around the valuable uniques, omens and currency.
 >
 > See [Sources of this fork](#sources-of-this-fork) for all projects and sites behind it. The rest of this page comes from the original project.
 

@@ -9,13 +9,39 @@ import uniqueArt from "./unique-art.json";
  */
 const UNIQUE_ART: Record<string, string[] | undefined> = uniqueArt;
 
-/** The items that a Ritual sells and that have a price: omens and uniques. */
+/** The same as in `dataParser/src/make_item_art.py` */
+const GOODS = new Set([
+  "Breachstone",
+  "BrequelFruit",
+  "Currency",
+  "ExpeditionLogbook",
+  "Incubator",
+  "MapFragment",
+  "Omen",
+  "PinnacleKey",
+  "QuestItem",
+  "SoulCore",
+  "VaultKey",
+]);
+/** The picture does not tell which of them it is. */
+const NAMELESS = /^Legacy of |\(Level \d+\)$|^\[DNT/;
+
+/**
+ * Whether it is currency or such. A Ritual sells mostly omens and uniques, and
+ * these only as the extra reward of a map in the Rite of the Nameless.
+ */
+function isGoods({ namespace, refName }: BaseType): boolean {
+  return namespace === "ITEM" && !refName.startsWith("Omen of ");
+}
+
+/** The items that a Ritual sells and that have a price. */
 export interface RitualItem {
   icon: string;
   w: number;
   h: number;
   /** more than one when a unique exists with more than one base */
   variants: BaseType[];
+  isGoods: boolean;
 }
 
 export interface ArtLibrary {
@@ -56,7 +82,13 @@ export function ritualItems(
       if (item) {
         item.variants.push(base);
       } else {
-        items.set(art, { icon, w, h, variants: [base] });
+        items.set(art, {
+          icon,
+          w,
+          h,
+          variants: [base],
+          isGoods: isGoods(base),
+        });
       }
     }
   }
@@ -69,12 +101,12 @@ export function readArtFile(file: Uint8Array): ItemArt[] {
   let at = 4 + view.getUint32(0, true);
   const list = JSON.parse(
     new TextDecoder().decode(file.subarray(4, at)),
-  ) as Array<{ art: string; w: number; h: number }>;
+  ) as Array<{ art: string; w: number; h: number; isGoods?: boolean }>;
   const out: ItemArt[] = [];
-  for (const { art, w, h } of list) {
+  for (const { art, w, h, isGoods } of list) {
     const size = w * h * ART_CELL * ART_CELL * 4;
     const item = prepareArt(art, w, h, file.subarray(at, at + size));
-    if (item) out.push(item);
+    if (item) out.push(isGoods ? { ...item, isGoods } : item);
     at += size;
   }
   return out;
@@ -95,7 +127,12 @@ export async function loadArtLibrary(): Promise<ArtLibrary> {
 async function load(): Promise<ArtLibrary> {
   const items = ritualItems([
     ...ITEMS_ITERATOR('": "UNIQUE"'),
-    ...ITEMS_ITERATOR('"refName": "Omen of '),
+    ...[...ITEMS_ITERATOR('": "ITEM"')].filter(
+      ({ namespace, refName, craftable }) =>
+        namespace === "ITEM" &&
+        GOODS.has(craftable?.category ?? "") &&
+        !NAMELESS.test(refName),
+    ),
   ]);
   const response = await fetch(`${import.meta.env.BASE_URL}data/item-art.dat`);
   if (!response.ok) throw new Error("item-art.dat is missing");
@@ -122,7 +159,7 @@ async function load(): Promise<ArtLibrary> {
 
 async function downloadArt(
   path: string,
-  { icon, w, h }: RitualItem,
+  { icon, w, h, isGoods }: RitualItem,
 ): Promise<ItemArt | null> {
   const response = await Host.proxy(icon.replace("https://", ""), {
     signal: AbortSignal.timeout(4000),
@@ -141,5 +178,7 @@ async function downloadArt(
     image.width * scale,
     image.height * scale,
   );
-  return prepareArt(path, w, h, context.getImageData(0, 0, width, height).data);
+  const { data } = context.getImageData(0, 0, width, height);
+  const item = prepareArt(path, w, h, data);
+  return item && { ...item, isGoods };
 }

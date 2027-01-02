@@ -1,6 +1,10 @@
-## Ritual : l'objet le plus cher, même sous le seuil
+## Ritual : les monnaies et objets spéciaux sont reconnus
 
-Quand rien n'atteint ta première couleur, le message donne aussi l'objet le plus cher de la page, par exemple « Rien n'atteint 1 div · le plus cher : Astramentis, 0,98 div ». Le prix n'est jamais arrondi vers le haut, et un « ? » signale un prix ou un objet incertain.
+Avec la Head of the King, un Ritual peut aussi proposer des monnaies et d'autres objets : Chaos Orb, Exalted Orb, essences, runes, soul cores, fragments, clés, etc. Ils ont maintenant leur prix, comme les omens et les uniques.
+
+- Le prix est celui de **toute la pile** : le nombre en haut à gauche est lu. S'il est illisible, le prix est celui d'un seul objet et un « ? » le signale.
+- Les orbes **Greater** et **Perfect** ont la même image que l'orbe normal. Ils sont distingués par le « II » ou le « III » en bas à droite.
+- Restent affichés « ? » : les gemmes non taillées, les Thaumaturgic Flux et les « Legacy of … », car leur image ne dit pas lequel c'est.
 
 ## Installation
 

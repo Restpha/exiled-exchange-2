@@ -70,6 +70,26 @@ export function priceOfVariants(
   };
 }
 
+const TIERS = ["", "Greater ", "Perfect "];
+
+/**
+ * Of items with the same art, returns those with this number in the corner:
+ * "II" for a Greater orb, and "III" for a Perfect one.
+ */
+export function variantsOfTier(
+  variants: readonly BaseType[],
+  tier: number,
+): readonly BaseType[] {
+  const tierOf = ({ refName }: BaseType) =>
+    Math.max(
+      1,
+      TIERS.findIndex((name) => name && refName.startsWith(name)) + 1,
+    );
+  if (variants.every((base) => tierOf(base) === 1)) return variants;
+  const found = variants.filter((base) => tierOf(base) === tier);
+  return found.length ? found : variants;
+}
+
 let names: { from: typeof ITEM_NS_NAMES; index: RewardIndex } | null = null;
 
 function rewardIndex(): RewardIndex {

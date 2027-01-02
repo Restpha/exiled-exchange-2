@@ -67,8 +67,10 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
   "Uncharted Waters" panel on the Atlas and reads its lines. `rumours.ts` has all
   rumours, their ratings, and what they can drop.
 - Ritual: finds the grid of the "Favours" window by its lines, and compares what
-  is in it with the art of all uniques and omens in
+  is in it with the art of all uniques, omens, currency and such in
   `renderer/public/data/item-art.dat`.
+  For currency, `stack-size.ts` cuts out the size of the stack for tesseract.js,
+  and counts the lines of the "II" or "III" that a Greater or Perfect orb has.
   After a click beside the items, it takes pictures for up to 2.5 seconds, to
   show the prices of the new items after a reroll, or to hide when the window
   closed.
@@ -76,8 +78,8 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
 `unique-art.json` has the art of uniques for which the game data has only the art of
 their base, or that exist with more than one.
 
-Make that file again after an update of the game data that adds uniques or
-omens. Until then, the app downloads the art that is missing from the CDN.
+Make that file again after an update of the game data that adds uniques,
+omens or currency. Until then, the app downloads the art that is missing from the CDN.
 
 ```shell
 pip install pillow

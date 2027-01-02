@@ -24,6 +24,7 @@ import {
   divinesBelow,
   priceOfReward,
   priceOfVariants,
+  variantsOfTier,
   type PriceOf,
   type PriceRange,
 } from "./item-price";
@@ -45,9 +46,10 @@ import {
 import { cutTextLines, findRumourPaper } from "./rumour-panel";
 import { findRumour, type Rumour } from "./rumours";
 import { recipesOf } from "./runeshapes";
-import type { Rect } from "./pixels";
+import type { Pixels, Rect } from "./pixels";
 import { TakenRunes, type ListView } from "./taken-runes";
-import { readLine } from "./text-reader";
+import { cutStackSize, readTier } from "./stack-size";
+import { readLine, readNumber } from "./text-reader";
 import {
   EXPEDITION_TARGET,
   RESET_RUNES_TARGET,
@@ -132,6 +134,7 @@ interface RitualStatus {
 
 interface Favours {
   client: Rect;
+  image: Pixels;
   grid: Grid;
   items: FoundItem[];
 }
@@ -370,7 +373,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       } else if (art) {
         const favours = findFavours(frame, art);
         result = favours
-          ? priceFavours(favours, art, false)
+          ? await priceFavours(favours, art, false)
           : t("screen_prices.no_ritual");
       } else {
         result = await readExpedition(frame, () => id === lastRun);
@@ -602,7 +605,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const { client } = frame;
     const image = frame.read(client);
     const grid = findRitualGrid(image);
-    return grid && { client, grid, items: recognizeItems(image, grid, art) };
+    if (!grid) return null;
+    return { client, image, grid, items: recognizeItems(image, grid, art) };
   }
 
   /** The user clicked beside the items, which can be a reroll. */
@@ -630,7 +634,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       );
       if (!isCurrent()) return;
       if (page) {
-        shown.value = priceFavours(page.favours, library, page.isNew);
+        const result = await priceFavours(page.favours, library, page.isNew);
+        if (isCurrent()) shown.value = result;
       } else {
         hide();
       }
@@ -641,11 +646,32 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     }
   }
 
-  function priceFavours(
-    { client, grid, items: found }: Favours,
+  /** Returns what the item can be, and how many of it there are. */
+  async function readItem(
+    { x, y, arts }: FoundItem,
+    { image, grid }: Favours,
     { items }: ArtLibrary,
+  ) {
+    const kinds = arts.map((art) => items.get(art)!);
+    const variants = kinds.flatMap((kind) => kind.variants);
+    if (!kinds.some((kind) => kind.isGoods)) return { variants, count: 1 };
+    const corner = {
+      x: grid.left + x * grid.cell,
+      y: grid.top + y * grid.cell,
+    };
+    const size = cutStackSize(image, corner, grid.cell);
+    return {
+      variants: variantsOfTier(variants, readTier(image, corner, grid.cell)),
+      count: size && (await readNumber(size).catch(() => null)),
+    };
+  }
+
+  async function priceFavours(
+    favours: Favours,
+    library: ArtLibrary,
     isNew: boolean,
-  ): Shown {
+  ): Promise<Shown> {
+    const { client, grid, items: found } = favours;
     const toCss = window.innerHeight / client.height;
     const place = (x: number, y: number, w: number, h: number): Place => ({
       left: (grid.left + x * grid.cell) * toCss,
@@ -660,23 +686,32 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     let reached = 0;
     let best: { name: string; price: PriceRange; isUnsure: boolean } | null =
       null;
-    for (const { x, y, w, h, arts } of found) {
+    for (const item of found) {
+      const { x, y, w, h, arts } = item;
       if (!arts.length) {
         unknown += 1;
         marks.push({ ...place(x, y, w, h), text: "?", color: null });
         continue;
       }
-      const variants = arts.flatMap((found) => items.get(found)!.variants);
-      const price = priceOfVariants(variants, priceOf);
+      const { variants, count } = await readItem(item, favours, library);
+      const one = priceOfVariants(variants, priceOf);
+      const price = one && {
+        ...one,
+        min: one.min * (count ?? 1),
+        max: one.max * (count ?? 1),
+      };
+      // Without the size of the stack, it is the price of one
+      const isGuess = arts.length > 1 || count === null;
       if (price && price.max > (best?.price.max ?? 0)) {
-        const isUnsure = arts.length > 1 || isDoubtful(price);
-        best = { name: variants[0].name, price, isUnsure };
+        const isUnsure = isGuess || isDoubtful(price);
+        const stack = count !== null && count > 1 ? `${count}x ` : "";
+        best = { name: stack + variants[0].name, price, isUnsure };
       }
       const color = price && tierColor(tiers, price.max);
       if (!color) continue;
       reached += 1;
       // It can be any of these, so the lower price must be visible too
-      const text = priceText(price) + (arts.length > 1 ? " ?" : "");
+      const text = priceText(price) + (isGuess ? " ?" : "");
       const isUnsure = isDoubtful(price);
       marks.push({ ...place(x, y, w, h), text, color, isUnsure });
     }
