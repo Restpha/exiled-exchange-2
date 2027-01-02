@@ -517,6 +517,7 @@
     "no_ritual": "Aucune fenêtre de Ritual trouvée à l'écran",
     "no_prices": "Pas de prix poe.ninja pour cette ligue",
     "nothing_above": "Rien n'atteint {0} div",
+    "highest": "le plus cher : {0}, {1}",
     "reached": "{0} objet(s) à {1} div ou plus",
     "new_page": "Nouvelle page",
     "ritual_checking": "Vérification de la page…",

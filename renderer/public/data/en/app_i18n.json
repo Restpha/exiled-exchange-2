@@ -568,6 +568,7 @@
     "no_ritual": "No Ritual window found on the screen",
     "no_prices": "No poe.ninja prices for this league",
     "nothing_above": "Nothing reaches {0} div",
+    "highest": "highest: {0}, {1}",
     "reached": "{0} item(s) worth {1} div or more",
     "new_page": "New page",
     "ritual_checking": "Checking the page…",

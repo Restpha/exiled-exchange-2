@@ -21,6 +21,7 @@ import {
 } from "./gilded-runes";
 import { recognizeItems, type FoundItem } from "./item-art";
 import {
+  divinesBelow,
   priceOfReward,
   priceOfVariants,
   type PriceOf,
@@ -174,7 +175,7 @@ function scaleRect({ x, y, width, height }: Rect, scale: number): Rect {
 }
 
 export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { findPriceByQuery, autoCurrency, ensurePrices } = usePoeninja();
 
   const leagues = useLeagues();
@@ -657,6 +658,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const marks: Mark[] = [];
     let unknown = 0;
     let reached = 0;
+    let best: { name: string; price: PriceRange; isUnsure: boolean } | null =
+      null;
     for (const { x, y, w, h, arts } of found) {
       if (!arts.length) {
         unknown += 1;
@@ -665,6 +668,10 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       }
       const variants = arts.flatMap((found) => items.get(found)!.variants);
       const price = priceOfVariants(variants, priceOf);
+      if (price && price.max > (best?.price.max ?? 0)) {
+        const isUnsure = arts.length > 1 || isDoubtful(price);
+        best = { name: variants[0].name, price, isUnsure };
+      }
       const color = price && tierColor(tiers, price.max);
       if (!color) continue;
       reached += 1;
@@ -682,6 +689,12 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
           ? t("screen_prices.reached", [reached, lowest])
           : t("screen_prices.nothing_above", [lowest]),
       );
+    }
+    if (best && !reached) {
+      const { name, price, isUnsure } = best;
+      const text = divinesBelow(price.max, locale.value) ?? priceText(price);
+      const mark = isUnsure ? " ?" : "";
+      notes.push(t("screen_prices.highest", [name, text + mark]));
     }
     if (unknown) notes.push(t("screen_prices.unknown_items", [unknown]));
     return {
