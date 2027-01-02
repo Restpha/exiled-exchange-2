@@ -101,14 +101,18 @@ function isUnderMarker(offset: number): boolean {
 }
 
 /** Moves every channel around 0, and gives all values together a length of 1. */
-function normalize(values: number[], channels: number): Float32Array | null {
+function normalize(
+  values: number[],
+  channels: number,
+  minSquare = 1,
+): Float32Array | null {
   const mean = new Array<number>(channels).fill(0);
   values.forEach((value, i) => {
     mean[i % channels] += (value * channels) / values.length;
   });
   let square = 0;
   values.forEach((value, i) => (square += (value - mean[i % channels]) ** 2));
-  if (square < 1) return null;
+  if (square < minSquare) return null;
   const length = Math.sqrt(square);
   return Float32Array.from(
     values,
@@ -168,6 +172,45 @@ function likeness(
   };
 }
 
+/** The same, without the lines of the picture that are under text. */
+function likenessBesideText(
+  picture: Float32Array,
+  start: number,
+  item: ItemArt,
+  hasText: readonly boolean[],
+): Likeness {
+  const isFree = (offset: number) =>
+    !hasText[Math.floor((start + offset) / GRID_WIDTH)];
+  const { offsets, colors, grayOffsets, grays } = item;
+  const freeColors: number[] = [];
+  const freeOffsets = offsets.filter((offset, i) => {
+    if (!isFree(offset)) return false;
+    freeColors.push(colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]);
+    return true;
+  });
+  if (freeOffsets.length === offsets.length) {
+    return likeness(picture, start, item);
+  }
+  const freeGrays = [...grays].filter((_, i) => isFree(grayOffsets[i]));
+  const normalColors = normalize(freeColors, 3, 0.05);
+  const normalGrays = normalize(freeGrays, 1, 0.05);
+  // Too little to tell what it is
+  if (
+    freeOffsets.length < Math.max(30, offsets.length * 0.4) ||
+    !normalColors ||
+    !normalGrays
+  ) {
+    return { score: 0, isGray: false };
+  }
+  return likeness(picture, start, {
+    ...item,
+    offsets: freeOffsets,
+    colors: normalColors,
+    grayOffsets: grayOffsets.filter(isFree),
+    grays: normalGrays,
+  });
+}
+
 function grayLikeness(
   picture: Float32Array,
   start: number,
@@ -205,6 +248,9 @@ function isSure({ item, score, isGray }: Match, second: number): boolean {
     (score >= (isSmall ? 0.7 : 0.62) && lead >= 0.15)
   );
 }
+
+/** A small item with a lower score can be a part of a large one. */
+const MIN_SURE_PART = 0.85;
 
 /** Shares of the pixels of a cell. */
 interface Cell {
@@ -251,7 +297,10 @@ function readCells(picture: Float32Array): Cell[] {
  * mouse cursor: it is bright, small, and has no ground around it. Its lower
  * right end is darker, and can be in the next cells.
  */
-function occupiedCells(picture: Float32Array): boolean[] {
+function occupiedCells(
+  picture: Float32Array,
+  hasText: readonly boolean[],
+): boolean[] {
   const cells = readCells(picture);
   const isBare = ({ filled, ground }: Cell) => filled < 0.5 && ground < 0.1;
   const isCursor = cells.map((cell) => isBare(cell) && cell.bright >= 0.02);
@@ -261,8 +310,47 @@ function occupiedCells(picture: Float32Array): boolean[] {
       (x > 0 && (isCursor[i - 1] || isCursor[i - RITUAL_COLUMNS - 1])) ||
       isCursor[i - RITUAL_COLUMNS];
     if (isCursor[i] || (isBesideCursor && isBare(cell))) return false;
+    const top = Math.floor(i / RITUAL_COLUMNS) * ART_CELL;
+    const isText = hasText.slice(top, top + ART_CELL).includes(true);
+    if (isText && cell.filled < 0.65 && cell.ground < 0.1) return false;
     return cell.filled >= 0.08;
   });
+}
+
+const MIN_TEXT_WIDTH = ART_CELL;
+
+/**
+ * Tells for each line of the picture whether the chat of the game is over it.
+ * It shows in the empty cells, where nothing else but the cursor is bright, and
+ * the cursor is narrower.
+ */
+function linesWithText(picture: Float32Array): boolean[] {
+  const cells = readCells(picture);
+  const lines = Array.from({ length: GRID_HEIGHT }, (_, y) => {
+    const inCell = y % ART_CELL;
+    if (inCell < 2 || inCell >= ART_CELL - 2) return false; // the grid
+    const row = Math.floor(y / ART_CELL) * RITUAL_COLUMNS;
+    let first = -1;
+    let last = -1;
+    let count = 0;
+    for (let x = 0; x < GRID_WIDTH; x++) {
+      const { filled, ground } = cells[row + Math.floor(x / ART_CELL)];
+      const inColumn = x % ART_CELL;
+      if (filled >= 0.65 || ground >= 0.1) continue; // an item
+      if (inColumn === 0 || inColumn === ART_CELL - 1) continue;
+      const at = (y * GRID_WIDTH + x) * 3;
+      if (Math.max(picture[at], picture[at + 1], picture[at + 2]) < 75)
+        continue;
+      if (first < 0) first = x;
+      last = x;
+      count += 1;
+    }
+    return count >= MIN_TEXT_WIDTH / 2 && last - first >= MIN_TEXT_WIDTH;
+  });
+  // The ends of the letters are too thin to see
+  return lines.map((_, y) =>
+    lines.slice(Math.max(0, y - 2), y + 3).includes(true),
+  );
 }
 
 function cellsOf(x: number, y: number, { w, h }: ItemArt): number[] {
@@ -291,7 +379,10 @@ export function recognizeItems(
       return downsample(image, area, GRID_WIDTH, GRID_HEIGHT);
     }),
   );
-  const occupied = occupiedCells(pictures[0]);
+  const hasText = linesWithText(pictures[0]);
+  const isUnderText = (y: number, h: number) =>
+    hasText.slice(y * ART_CELL, (y + h) * ART_CELL).includes(true);
+  const occupied = occupiedCells(pictures[0], hasText);
   const taken = occupied.map(() => false);
   /**
    * Counts the cells of an item there with a colored ground. A dark item can
@@ -320,15 +411,17 @@ export function recognizeItems(
     const x = cell % RITUAL_COLUMNS;
     const y = Math.floor(cell / RITUAL_COLUMNS);
     const start = (y * GRID_WIDTH + x) * ART_CELL;
+    const compare = (picture: Float32Array, item: ItemArt) =>
+      isUnderText(y, item.h)
+        ? likenessBesideText(picture, start, item, hasText)
+        : likeness(picture, start, item);
     // Items of the same size compete with each other
     const bySize = new Map<string, Array<{ item: ItemArt; score: number }>>();
     for (const item of known) {
       if (!cellsWithGround(x, y, item)) continue;
       const size = `${item.w}x${item.h}`;
       if (!bySize.has(size)) bySize.set(size, []);
-      bySize
-        .get(size)!
-        .push({ item, score: likeness(pictures[0], start, item).score });
+      bySize.get(size)!.push({ item, score: compare(pictures[0], item).score });
     }
     for (const candidates of bySize.values()) {
       const top = candidates
@@ -337,7 +430,7 @@ export function recognizeItems(
         .map(({ item }) => ({
           item,
           ...pictures
-            .map((p) => likeness(p, start, item))
+            .map((p) => compare(p, item))
             .reduce((a, b) => (b.score > a.score ? b : a)),
         }))
         .sort((a, b) => b.score - a.score);
@@ -363,13 +456,25 @@ export function recognizeItems(
     score * item.w * item.h;
   matches.sort((a, b) => weight(b) - weight(a));
   const found: FoundItem[] = [];
-  for (const { x, y, item, arts } of matches) {
+  const parts: Array<{ item: FoundItem; cell: number }> = [];
+  for (const { x, y, item, arts, score } of matches) {
     if (!cellsWithGround(x, y, item)) continue;
-    found.push({ x, y, w: item.w, h: item.h, arts });
+    const match = { x, y, w: item.w, h: item.h, arts };
+    found.push(match);
+    if (item.w * item.h === 1 && score < MIN_SURE_PART) {
+      parts.push({ item: match, cell: y * RITUAL_COLUMNS + x });
+    }
     for (const cell of cellsOf(x, y, item)) {
       taken[cell] = true;
       occupied[cell] = false;
     }
+  }
+  // No price is better than that of an omen on the end of an unknown weapon
+  for (const { item, cell } of parts) {
+    if (!occupied[cell - RITUAL_COLUMNS] && !occupied[cell + RITUAL_COLUMNS])
+      continue;
+    found.splice(found.indexOf(item), 1);
+    occupied[cell] = true;
   }
   return [...found, ...unknownItems(occupied)];
 }

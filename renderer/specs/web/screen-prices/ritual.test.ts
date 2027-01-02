@@ -2,7 +2,12 @@ import fs from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
 import { beforeAll, describe, expect, it } from "vitest";
-import { artPath, readArtFile } from "@/web/screen-prices/art-library";
+import type { BaseType } from "@/assets/data";
+import {
+  artPath,
+  readArtFile,
+  ritualItems,
+} from "@/web/screen-prices/art-library";
 import {
   ART_CELL,
   recognizeItems,
@@ -124,7 +129,55 @@ function drawCursor(image: Pixels, left: number, top: number) {
   }
 }
 
+const LETTERS = ["#.#", "###", "#.#", "#.#", "#.."]; // such as "h" and "n"
+
+/** Draws lines of text of the size that the chat has, over the grid. */
+function drawChat(image: Pixels, grid: Grid, lines: number[], length = 24) {
+  const dot = grid.cell / 20;
+  for (const line of lines) {
+    for (let y = 0; y < 6 * dot; y++) {
+      for (let x = 0; x < length * 4 * dot; x++) {
+        const row = Math.floor(y / dot);
+        const column = Math.floor(x / dot);
+        if (LETTERS[row]?.[column % 4] !== "#") continue;
+        const left = Math.round(grid.left + x);
+        const top = Math.round(grid.top + line * grid.cell + y);
+        image.data.set([235, 235, 235], (top * image.width + left) * 4);
+      }
+    }
+  }
+}
+
 describe("Ritual window", () => {
+  const spear =
+    "2DItems/Weapons/OneHandWeapons/OneHandSpears/Uniques/ArmsLength";
+
+  it.each([
+    [1920, 1080],
+    [2560, 1440],
+  ])("reads the items under the chat at %i x %i", (width, height) => {
+    const { image, grid } = drawWindow(width, height, [
+      { art: spear, x: 0, y: 5, dark: true },
+      { art: OMEN, x: 1, y: 5 },
+    ]);
+    drawChat(image, grid, [8.3, 8.65, 9.4]);
+    const items = recognizeItems(image, findRitualGrid(image)!, art);
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        { x: 0, y: 5, w: 1, h: 4, arts: [spear] },
+        { x: 1, y: 5, w: 1, h: 1, arts: [OMEN] },
+      ]),
+    );
+  });
+
+  it("does not take the end of an unknown weapon for an omen", () => {
+    const { image } = drawWindow(2560, 1440, [{ art: spear, x: 0, y: 5 }]);
+    const others = art.filter((item) => item.art !== spear);
+    const items = recognizeItems(image, findRitualGrid(image)!, others);
+    expect(items).toEqual([{ x: 0, y: 5, w: 1, h: 4, arts: [] }]);
+  });
+
   it.each([
     [1920, 1080],
     [2560, 1440],
@@ -214,6 +267,24 @@ describe("Ritual window", () => {
     );
     expect(findRitualGrid({ width: 1920, height: 1080, data })).toBeNull();
   });
+});
+
+it("uses the art of the unique, not that of its base", () => {
+  const ring = { namespace: "UNIQUE", w: 1, h: 1, tags: [], icon: "" };
+  const items = ritualItems([
+    {
+      ...ring,
+      refName: "Whisper of the Brotherhood",
+      unique: { base: "Sapphire Ring" },
+    },
+    { ...ring, refName: "Grand Spectrum", unique: { base: "Ruby" } },
+  ] as unknown as BaseType[]);
+  const paths = [...items.keys()];
+  expect(paths).toEqual([
+    "2DItems/Rings/Uniques/WhisperOfTheBrotherhood",
+    "2DItems/Jewels/Uniques/GrandSpectrum_Ruby",
+  ]);
+  for (const path of paths) expect(rawArt(path)).toBeTruthy();
 });
 
 it("artPath", () => {

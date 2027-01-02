@@ -73,6 +73,9 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
   show the prices of the new items after a reroll, or to hide when the window
   closed.
 
+`unique-art.json` has the art of uniques for which the game data has only the art of
+their base, or that exist with more than one.
+
 Make that file again after an update of the game data that adds uniques or
 omens. Until then, the app downloads the art that is missing from the CDN.
 
