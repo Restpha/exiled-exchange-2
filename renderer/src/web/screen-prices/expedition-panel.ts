@@ -9,6 +9,8 @@ const NAME_HEIGHT = 0.048;
 const PAPER_LEVEL = 0.42;
 const DARKEST_PAPER = 70;
 const MIN_EDGE = 12;
+/** What is dark left of a row, in pixels of the picture for the search. */
+const OUTSIDE_WIDTH = 10;
 /** The space between the runes and the name of a reward is wider than this. */
 const MIN_NAME_GAP = 0.0125;
 /** A name is wider than this, and the dark edge of a row is not. */
@@ -116,7 +118,10 @@ function brightRows(levels: Float64Array, windowHeight: number): Row[] {
   return rows;
 }
 
-/** Returns how much brighter a row is than what is left and right of it. */
+/**
+ * Returns how much brighter a row is than what is left and right of it. The
+ * frame of the first rune is a dark line as well, but with paper left of it.
+ */
 function edgeContrast(
   gray: Uint8Array,
   width: number,
@@ -126,9 +131,14 @@ function edgeContrast(
 ): number {
   let atLeft = 0;
   let atRight = 0;
+  const from = Math.max(0, left - OUTSIDE_WIDTH);
+  const outside = left - 2 - from;
   for (let y = start; y < end; y++) {
     const line = y * width;
-    atLeft += gray[line + left + 2] - gray[line + left - 3];
+    let sum = 0;
+    for (let x = from; x < left - 2; x++) sum += gray[line + x];
+    const near = gray[line + left - 3];
+    atLeft += gray[line + left + 2] - Math.max(near, sum / outside);
     atRight += gray[line + right - 3] - gray[line + right + 2];
   }
   return Math.min(atLeft, atRight) / (end - start);

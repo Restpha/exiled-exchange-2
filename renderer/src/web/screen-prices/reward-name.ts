@@ -62,7 +62,10 @@ export function parseReward(line: string): RewardText {
   let level: RewardText["level"];
   const inBrackets = /\s*[([{]([^()[\]{}]*)[)\]}]?\s*$/.exec(name);
   if (inBrackets) {
-    level = readNumber(/\S+$/.exec(inBrackets[1])?.[0] ?? "");
+    // An empty bracket is the border of the panel, and not a level
+    if (/[\p{L}\p{N}]/u.test(inBrackets[1])) {
+      level = readNumber(/\S+$/.exec(inBrackets[1])?.[0] ?? "");
+    }
     name = name.slice(0, inBrackets.index);
   }
   // "Skill Level 20: Refutation" and "Support: Healing Runes"
