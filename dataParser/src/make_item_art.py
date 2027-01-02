@@ -22,7 +22,10 @@ from PIL import Image
 
 CELL = 12  # ART_CELL in renderer/src/web/screen-prices/item-art.ts
 SOURCE = "https://repoe-fork.github.io/poe2/Art/"
-DATA = Path(__file__).parents[2] / "renderer" / "public" / "data"
+ROOT = Path(__file__).parents[2] / "renderer"
+DATA = ROOT / "public" / "data"
+# For uniques that have the art of their base in items.ndjson, or more than one
+UNIQUE_ART = ROOT / "src" / "web" / "screen-prices" / "unique-art.json"
 
 
 def art_path(icon: str) -> str | None:
@@ -37,14 +40,18 @@ def art_path(icon: str) -> str | None:
 
 def wanted_items() -> dict[str, tuple[int, int]]:
     items = {}
+    unique_art = json.loads(UNIQUE_ART.read_text("utf-8"))
     for line in (DATA / "en" / "items.ndjson").read_text("utf-8").splitlines():
         item = json.loads(line)
         name = item.get("refName", "")
         is_wanted = item.get("namespace") == "UNIQUE" or name.startswith("Omen of ")
         if not is_wanted or name == "INCOMPLETE":
             continue
-        art = art_path(item["icon"])
-        if art:
+        base = item.get("unique", {}).get("base")
+        arts = unique_art.get(f"{name}|{base}") or unique_art.get(name)
+        for art in arts or [art_path(item["icon"])]:
+            if not art:
+                continue
             items[art] = (item.get("w", 1), item.get("h", 1))
     return items
 

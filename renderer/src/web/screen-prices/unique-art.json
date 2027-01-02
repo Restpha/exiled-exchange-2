@@ -1,0 +1,26 @@
+{
+  "Blackflame": ["2DItems/Rings/Uniques/Blackflame"],
+  "Call of the Brotherhood": ["2DItems/Rings/Uniques/CallOfTheBrotherhood"],
+  "Grand Spectrum|Emerald": ["2DItems/Jewels/Uniques/GrandSpectrum_Emerald"],
+  "Grand Spectrum|Ruby": ["2DItems/Jewels/Uniques/GrandSpectrum_Ruby"],
+  "Grip of Kulemak": [
+    "2DItems/Rings/Uniques/TokenOfPassage01",
+    "2DItems/Rings/Uniques/TokenOfPassage02",
+    "2DItems/Rings/Uniques/TokenOfPassage03",
+    "2DItems/Rings/Uniques/TokenOfPassage04",
+    "2DItems/Rings/Uniques/TokenOfPassage05"
+  ],
+  "Guiding Palm": [
+    "2DItems/Weapons/OneHandWeapons/Scepters/Uniques/GuidingPalmCold",
+    "2DItems/Weapons/OneHandWeapons/Scepters/Uniques/GuidingPalmFire",
+    "2DItems/Weapons/OneHandWeapons/Scepters/Uniques/GuidingPalmLightning"
+  ],
+  "Prism of Belief": ["2DItems/Jewels/Uniques/PrismOfBelief"],
+  "Rise of the Phoenix": ["2DItems/Offhand/Shields/Uniques/RisenPhoenix"],
+  "Skysliver": [
+    "2DItems/Weapons/OneHandWeapons/OneHandSpears/Uniques/Skysliver"
+  ],
+  "Whisper of the Brotherhood": [
+    "2DItems/Rings/Uniques/WhisperOfTheBrotherhood"
+  ]
+}

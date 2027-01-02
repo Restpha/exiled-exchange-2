@@ -1,6 +1,13 @@
 import { ITEMS_ITERATOR, type BaseType } from "@/assets/data";
 import { Host } from "@/web/background/IPC";
 import { ART_CELL, prepareArt, type ItemArt } from "./item-art";
+import uniqueArt from "./unique-art.json";
+
+/**
+ * The art of uniques that have only that of their base in the game data, or
+ * that exist with more than one. The key is the name, or "name|base".
+ */
+const UNIQUE_ART: Record<string, string[] | undefined> = uniqueArt;
 
 /** The items that a Ritual sells and that have a price: omens and uniques. */
 export interface RitualItem {
@@ -28,20 +35,29 @@ export function artPath(icon: string): string | null {
   }
 }
 
+function artOf({ namespace, refName, icon, unique }: BaseType): string[] {
+  const other =
+    namespace === "UNIQUE" &&
+    (UNIQUE_ART[`${refName}|${unique?.base}`] ?? UNIQUE_ART[refName]);
+  if (other) return other;
+  const art = artPath(icon);
+  return art ? [art] : [];
+}
+
 export function ritualItems(
   bases: Iterable<BaseType>,
 ): Map<string, RitualItem> {
   const items = new Map<string, RitualItem>();
   for (const base of bases) {
     if (base.refName === "INCOMPLETE") continue;
-    const art = artPath(base.icon);
-    if (!art) continue;
-    const item = items.get(art);
-    if (item) {
-      item.variants.push(base);
-    } else {
-      const { icon, w = 1, h = 1 } = base;
-      items.set(art, { icon, w, h, variants: [base] });
+    const { icon, w = 1, h = 1 } = base;
+    for (const art of artOf(base)) {
+      const item = items.get(art);
+      if (item) {
+        item.variants.push(base);
+      } else {
+        items.set(art, { icon, w, h, variants: [base] });
+      }
     }
   }
   return items;
@@ -92,7 +108,9 @@ async function load(): Promise<ArtLibrary> {
 
   // Items that are newer than the file
   const known = new Set(art.map((item) => item.art));
-  const missing = [...items].filter(([path]) => !known.has(path));
+  const missing = [...items].filter(
+    ([path, { icon }]) => !known.has(path) && artPath(icon) === path,
+  );
   const downloads = await Promise.allSettled(
     missing.map(async ([path, item]) => await downloadArt(path, item)),
   );
