@@ -1,5 +1,6 @@
 """Makes renderer/public/data/item-art.dat, the small pictures that the Ritual
-prices compare with the screen: every omen and every unique item.
+prices compare with the screen: every omen, every unique item, and the currency
+and such that the game also sells there.
 
 Run it after items.ndjson got new omens or uniques (the app downloads the
 pictures that are missing in the file, so this only saves it that download):
@@ -38,21 +39,43 @@ def art_path(icon: str) -> str | None:
     return json.loads(base64.urlsafe_b64decode(text))[2]["f"]
 
 
-def wanted_items() -> dict[str, tuple[int, int]]:
+# The same as in renderer/src/web/screen-prices/art-library.ts
+CATEGORIES = {
+    "Breachstone",
+    "BrequelFruit",
+    "Currency",
+    "ExpeditionLogbook",
+    "Incubator",
+    "MapFragment",
+    "Omen",
+    "PinnacleKey",
+    "QuestItem",
+    "SoulCore",
+    "VaultKey",
+}
+# The picture does not tell which of them it is
+NAMELESS = re.compile(r"^Legacy of |\(Level \d+\)$|^\[DNT")
+
+
+def wanted_items() -> dict[str, tuple[int, int, bool]]:
     items = {}
     unique_art = json.loads(UNIQUE_ART.read_text("utf-8"))
     for line in (DATA / "en" / "items.ndjson").read_text("utf-8").splitlines():
         item = json.loads(line)
         name = item.get("refName", "")
-        is_wanted = item.get("namespace") == "UNIQUE" or name.startswith("Omen of ")
-        if not is_wanted or name == "INCOMPLETE":
+        category = item.get("craftable", {}).get("category")
+        is_wanted = item.get("namespace") == "UNIQUE" or (
+            item.get("namespace") == "ITEM" and category in CATEGORIES
+        )
+        if not is_wanted or name == "INCOMPLETE" or NAMELESS.search(name):
             continue
         base = item.get("unique", {}).get("base")
         arts = unique_art.get(f"{name}|{base}") or unique_art.get(name)
         for art in arts or [art_path(item["icon"])]:
             if not art:
                 continue
-            items[art] = (item.get("w", 1), item.get("h", 1))
+            is_goods = category in CATEGORIES and not name.startswith("Omen of ")
+            items[art] = (item.get("w", 1), item.get("h", 1), is_goods)
     return items
 
 
@@ -78,14 +101,17 @@ def small_picture(art: str, w: int, h: int) -> bytes | None:
 def main() -> None:
     items = sorted(wanted_items().items())
     with ThreadPoolExecutor(8) as pool:
-        pictures = list(pool.map(lambda i: small_picture(i[0], *i[1]), items))
+        pictures = list(pool.map(lambda i: small_picture(i[0], *i[1][:2]), items))
     found = [
         (art, size, picture)
         for (art, size), picture in zip(items, pictures, strict=True)
         if picture
     ]
     header = json.dumps(
-        [{"art": art, "w": w, "h": h} for art, (w, h), _ in found],
+        [
+            {"art": art, "w": w, "h": h} | ({"isGoods": True} if is_goods else {})
+            for art, (w, h, is_goods), _ in found
+        ],
         separators=(",", ":"),
     ).encode()
     body = len(header).to_bytes(4, "little") + header
