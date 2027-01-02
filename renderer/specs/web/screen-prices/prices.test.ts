@@ -64,6 +64,14 @@ describe("priceOfReward", () => {
     });
   });
 
+  it("ignores the border of the panel, read as a bracket", () => {
+    for (const end of ["|", "(", "[", "{", "[]"]) {
+      expect(
+        priceOfReward(`3x Gemcutter’s Prism ${end}`, priceOf)?.price?.max,
+      ).toBe(1.5);
+    }
+  });
+
   it("has no price for an uncut gem without a level", () => {
     expect(
       priceOfReward("Uncut Skill Gem (Level 19)", priceOf)?.price?.max,

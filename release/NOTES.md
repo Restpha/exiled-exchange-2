@@ -1,11 +1,9 @@
-## Corrections des runes d'Expedition
+## Corrections des prix et des runes d'Expedition
 
-- **Runes prises, d'un Remnant à l'autre :** quand deux Remnants proposaient plusieurs récompenses identiques, le deuxième choix effaçait le premier. Les deux sont maintenant comptés.
-- **Clic rapide :** un clic sur un lot compte aussi pendant que les prix se chargent.
-- **Prix affichés plus longtemps :** une touche ou un clic à côté de la liste ne les cache plus tant que la liste reste ouverte. Avant, le choix fait ensuite n'était pas compté.
-- **Changer d'avis :** tant que la liste reste ouverte, un clic sur un autre lot remplace le premier. Un clic droit ne compte plus comme un choix.
-- **Lecture :** « 5x Random Currency » était parfois mal lu, et sa rune Opulent n'apparaissait pas.
-- **Lots inconnus :** pour un lot que l'application ne reconnaît pas, comme « Undiscovered », les runes à cadre doré s'affichent avec un « ? ».
+- **Runes à cadre doré absentes :** sur certains Remnants, l'application prenait le cadre de la première rune pour le début de la liste. Elle ne voyait alors aucun cadre doré.
+- **« No price » à tort :** pour la même raison, elle lisait la bordure du livre avec le nom du lot, et des lots comme « Greater Jeweller's Orb » pouvaient perdre leur prix.
+
+« Uncut Spirit Gem » reste sans prix : le jeu n'affiche pas son niveau, et le prix en dépend.
 
 ## Installation
 
