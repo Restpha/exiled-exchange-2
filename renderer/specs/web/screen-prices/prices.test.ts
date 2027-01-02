@@ -2,13 +2,24 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { setupTests } from "@specs/vitest.setup";
 import { init } from "@/assets/data";
 import { clientArea } from "@/web/screen-prices/capture";
-import { priceOfReward, type PriceOf } from "@/web/screen-prices/item-price";
+import {
+  divinesBelow,
+  priceOfReward,
+  type PriceOf,
+} from "@/web/screen-prices/item-price";
 import {
   combinePrices,
   readScoutPrices,
   scoutPriceOf,
 } from "@/web/screen-prices/price-source";
 import { defaultTiers, tierColor } from "@/web/screen-prices/widget";
+
+it("divinesBelow never rounds up to the limit", () => {
+  expect(divinesBelow(0.9855, "en")).toBe("0.98 div");
+  expect(divinesBelow(0.999, "fr")).toBe("0,99 div");
+  expect(divinesBelow(3.2, "en")).toBe("3.2 div");
+  expect(divinesBelow(0.05, "en")).toBeNull();
+});
 
 describe("priceOfReward", () => {
   const prices: Record<string, number> = {

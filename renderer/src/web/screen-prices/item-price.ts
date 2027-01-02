@@ -24,6 +24,16 @@ export interface PriceRange {
   isUnsure: boolean;
 }
 
+/**
+ * Returns a price that can be just below a limit, such as "0.98 div". It is
+ * never rounded up, or it would look as if it reached the limit.
+ */
+export function divinesBelow(value: number, locale: string): string | null {
+  if (value < 0.1) return null;
+  const amount = Math.floor(value * 100) / 100;
+  return `${amount.toLocaleString(locale, { maximumFractionDigits: 2 })} div`;
+}
+
 export interface PriceQuery {
   ns: string;
   name: string;

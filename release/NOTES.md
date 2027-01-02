@@ -1,8 +1,6 @@
-## Ritual : objets non reconnus
+## Ritual : l'objet le plus cher, même sous le seuil
 
-- **Uniques manquants :** Whisper of the Brotherhood, Call of the Brotherhood, Blackflame, Prism of Belief, Rise of the Phoenix, Skysliver, et toutes les versions de Grand Spectrum, Grip of Kulemak et Guiding Palm sont maintenant reconnus. L'application n'avait pas leur bonne image.
-- **Chat du jeu :** le texte affiché par-dessus la grille n'est plus pris pour un grand objet inconnu, et les objets qu'il couvre en partie restent reconnus.
-- **Faux prix :** le bout d'une arme inconnue n'est plus pris pour un omen.
+Quand rien n'atteint ta première couleur, le message donne aussi l'objet le plus cher de la page, par exemple « Rien n'atteint 1 div · le plus cher : Astramentis, 0,98 div ». Le prix n'est jamais arrondi vers le haut, et un « ? » signale un prix ou un objet incertain.
 
 ## Installation
 
