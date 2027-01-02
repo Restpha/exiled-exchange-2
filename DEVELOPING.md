@@ -69,6 +69,9 @@ and F7 by default) and shows the prices of poe.ninja and poe2scout over it.
 - Ritual: finds the grid of the "Favours" window by its lines, and compares what
   is in it with the art of all uniques and omens in
   `renderer/public/data/item-art.dat`.
+  After a click beside the items, it takes pictures for up to 2.5 seconds, to
+  show the prices of the new items after a reroll, or to hide when the window
+  closed.
 
 Make that file again after an update of the game data that adds uniques or
 omens. Until then, the app downloads the art that is missing from the CDN.

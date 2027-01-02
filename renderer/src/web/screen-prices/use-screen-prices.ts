@@ -5,7 +5,7 @@ import { useClientLog } from "@/web/client-log/client-log";
 import { useLeagues } from "@/web/background/Leagues";
 import { displayRounding, usePoeninja } from "@/web/background/Prices";
 import { loadArtLibrary } from "./art-library";
-import { captureGame, type GameFrame } from "./capture";
+import { captureGame, watchGame, type GameFrame } from "./capture";
 import {
   cutRewardName,
   findPaperStrips,
@@ -19,18 +19,20 @@ import {
   goldShares,
   hasGold,
 } from "./gilded-runes";
-import { recognizeItems } from "./item-art";
+import { recognizeItems, type FoundItem } from "./item-art";
 import {
   priceOfReward,
   priceOfVariants,
   type PriceOf,
   type PriceRange,
 } from "./item-price";
+import { waitForPage } from "./ritual-page";
 import {
   blackBar,
   findRitualGrid,
   RITUAL_COLUMNS,
   RITUAL_ROWS,
+  type Grid,
 } from "./ritual-window";
 import {
   combinePrices,
@@ -110,7 +112,30 @@ type Shown =
       list: ListView | null;
       taken: string[];
     }
-  | { type: "ritual"; marks: Mark[]; window: Place };
+  | {
+      type: "ritual";
+      marks: Mark[];
+      window: Place;
+      items: FoundItem[];
+      status: RitualStatus;
+    };
+
+/** What the overlay knows about the items in the Ritual window. */
+interface RitualStatus {
+  /** "checking" after a click that can be a reroll */
+  state: "checking" | "found" | "nothing";
+  /** whether these are other items than before that click */
+  isNew: boolean;
+  text: string;
+}
+
+interface Favours {
+  client: Rect;
+  grid: Grid;
+  items: FoundItem[];
+}
+
+type ArtLibrary = Awaited<ReturnType<typeof loadArtLibrary>>;
 
 /** Where the mouse was, in CSS pixels of the overlay. */
 interface Click {
@@ -341,10 +366,13 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       ]);
       if (!hasPrices) {
         result = t("screen_prices.no_prices");
+      } else if (art) {
+        const favours = findFavours(frame, art);
+        result = favours
+          ? priceFavours(favours, art, false)
+          : t("screen_prices.no_ritual");
       } else {
-        result = art
-          ? readRitual(frame, art)
-          : await readExpedition(frame, () => id === lastRun);
+        result = await readExpedition(frame, () => id === lastRun);
       }
     } catch (e) {
       result = t("screen_prices.failed", [(e as Error).message]);
@@ -569,15 +597,54 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     }
   }
 
-  function readRitual(
-    frame: GameFrame,
-    { art, items }: Awaited<ReturnType<typeof loadArtLibrary>>,
-  ): Shown | string {
+  function findFavours(frame: GameFrame, { art }: ArtLibrary): Favours | null {
     const { client } = frame;
     const image = frame.read(client);
     const grid = findRitualGrid(image);
-    if (!grid) return t("screen_prices.no_ritual");
+    return grid && { client, grid, items: recognizeItems(image, grid, art) };
+  }
 
+  /** The user clicked beside the items, which can be a reroll. */
+  async function rereadRitual(from: Shown & { type: "ritual" }) {
+    lastRun += 1;
+    const id = lastRun;
+    const isCurrent = () => id === lastRun;
+    shown.value = {
+      ...from,
+      status: {
+        state: "checking",
+        isNew: false,
+        text: t("screen_prices.ritual_checking"),
+      },
+    };
+    try {
+      const library = await loadArtLibrary();
+      const page = await watchGame(
+        async (takeFrame) =>
+          await waitForPage(
+            from.items,
+            () => findFavours(takeFrame(), library),
+            isCurrent,
+          ),
+      );
+      if (!isCurrent()) return;
+      if (page) {
+        shown.value = priceFavours(page.favours, library, page.isNew);
+      } else {
+        hide();
+      }
+    } catch (e) {
+      if (!isCurrent()) return;
+      hide();
+      showNote(t("screen_prices.failed", [(e as Error).message]));
+    }
+  }
+
+  function priceFavours(
+    { client, grid, items: found }: Favours,
+    { items }: ArtLibrary,
+    isNew: boolean,
+  ): Shown {
     const toCss = window.innerHeight / client.height;
     const place = (x: number, y: number, w: number, h: number): Place => ({
       left: (grid.left + x * grid.cell) * toCss,
@@ -590,7 +657,7 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     const marks: Mark[] = [];
     let unknown = 0;
     let reached = 0;
-    for (const { x, y, w, h, arts } of recognizeItems(image, grid, art)) {
+    for (const { x, y, w, h, arts } of found) {
       if (!arts.length) {
         unknown += 1;
         marks.push({ ...place(x, y, w, h), text: "?", color: null });
@@ -608,16 +675,25 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
     }
 
     const notes = [];
-    if (!reached && tiers.length) {
+    if (tiers.length) {
       const lowest = Math.min(...tiers.map((tier) => tier.min));
-      notes.push(t("screen_prices.nothing_above", [lowest]));
+      notes.push(
+        reached
+          ? t("screen_prices.reached", [reached, lowest])
+          : t("screen_prices.nothing_above", [lowest]),
+      );
     }
     if (unknown) notes.push(t("screen_prices.unknown_items", [unknown]));
-    if (notes.length) showNote(notes.join(" · "));
     return {
       type: "ritual",
       marks,
       window: place(0, 0, RITUAL_COLUMNS, RITUAL_ROWS),
+      items: found,
+      status: {
+        state: reached ? "found" : "nothing",
+        isNew,
+        text: notes.join(" · "),
+      },
     };
   }
 
@@ -658,7 +734,8 @@ export function useScreenPrices(widget: Ref<ScreenPricesWidget>) {
       const y = input.y * window.innerHeight;
       // The items stay in their places until the window closes or is rerolled
       if (shown.value?.type === "ritual") {
-        if (isInside(shown.value.window, x, y)) return;
+        if (!isInside(shown.value.window, x, y)) rereadRitual(shown.value);
+        return;
       } else if (isList) {
         if (!input.isLeft) {
           checkSoon();
