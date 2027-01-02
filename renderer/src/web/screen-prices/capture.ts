@@ -9,17 +9,25 @@ export interface GameFrame {
   read: (area: Rect, scale?: number) => Pixels;
 }
 
-/**
- * Takes one picture of the game window. The main process allows this only
- * right after the user pressed the hotkey.
- */
+/** Takes one picture of the game window. */
 export async function captureGame(): Promise<GameFrame> {
+  return await watchGame(async (takeFrame) => takeFrame());
+}
+
+/**
+ * Lets `work` take pictures of the game window until it is done. The main
+ * process allows this only once, right after the user pressed the hotkey or
+ * did something in the game while the overlay shows something.
+ */
+export async function watchGame<T>(
+  work: (takeFrame: () => GameFrame) => Promise<T>,
+): Promise<T> {
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: true,
     audio: false,
   });
+  const video = document.createElement("video");
   try {
-    const video = document.createElement("video");
     video.muted = true;
     video.srcObject = stream;
     await withTimeout(
@@ -30,12 +38,14 @@ export async function captureGame(): Promise<GameFrame> {
         video.play().catch(reject);
       }),
     );
-    const { videoWidth: width, videoHeight: height } = video;
-    const canvas = new OffscreenCanvas(width, height);
-    canvas.getContext("2d")!.drawImage(video, 0, 0);
-    video.srcObject = null;
-    return toFrame(canvas);
+    return await work(() => {
+      const { videoWidth: width, videoHeight: height } = video;
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext("2d")!.drawImage(video, 0, 0);
+      return toFrame(canvas);
+    });
   } finally {
+    video.srcObject = null;
     for (const track of stream.getTracks()) track.stop();
   }
 }

@@ -1,9 +1,7 @@
-## Corrections des prix et des runes d'Expedition
+## Ritual : résultat plus visible et relances suivies
 
-- **Runes à cadre doré absentes :** sur certains Remnants, l'application prenait le cadre de la première rune pour le début de la liste. Elle ne voyait alors aucun cadre doré.
-- **« No price » à tort :** pour la même raison, elle lisait la bordure du livre avec le nom du lot, et des lots comme « Greater Jeweller's Orb » pouvaient perdre leur prix.
-
-« Uncut Spirit Gem » reste sans prix : le jeu n'affiche pas son niveau, et le prix en dépend.
+- **Résultat bien visible :** « Rien n'atteint 1 div » s'affiche en grand à droite de la grille, qui est entourée d'orange. Si des objets atteignent ce prix, le cadre est vert et leur nombre est indiqué. Le message reste affiché aussi longtemps que les prix.
+- **Relance (reroll) :** l'application relit la fenêtre toute seule après la relance, affiche « Nouvelle page » et les nouveaux prix. Plus besoin d'appuyer de nouveau sur F7.
 
 ## Installation
 

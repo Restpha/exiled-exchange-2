@@ -7,6 +7,7 @@
         :class="[
           shown.type === 'ritual' ? $style.frame : $style.row,
           mark.isLeftOf && $style.leftOf,
+          ritual?.status.state === 'checking' && $style.old,
         ]"
         :style="{
           left: `${mark.left}px`,
@@ -42,6 +43,33 @@
         }}</span>
       </div>
     </template>
+    <div
+      v-if="ritual"
+      :key="ritual.status.state"
+      :class="[$style.ritual, $style[ritual.status.state]]"
+      :style="{
+        left: `${ritual.window.left}px`,
+        top: `${ritual.window.top}px`,
+        width: `${ritual.window.width}px`,
+        height: `${ritual.window.height}px`,
+      }"
+    >
+      <div
+        v-if="ritual.status.isNew || ritual.status.text"
+        :class="$style.status"
+      >
+        <div v-if="ritual.status.isNew" :class="$style.new_page">
+          <i class="fas fa-check mr-1"></i>{{ t("screen_prices.new_page") }}
+        </div>
+        <div v-if="ritual.status.text">
+          <i
+            v-if="ritual.status.state === 'checking'"
+            class="fas fa-sync-alt fa-spin mr-1"
+          ></i
+          >{{ ritual.status.text }}
+        </div>
+      </div>
+    </div>
     <div
       v-if="shown?.type === 'expedition' && shown.taken.length"
       :class="[$style.taken, $style.price]"
@@ -99,7 +127,7 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { inject, nextTick, toRef, watch } from "vue";
+import { computed, inject, nextTick, toRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WidgetManager } from "@/web/overlay/interfaces";
 import { useScreenPrices } from "./use-screen-prices";
@@ -117,6 +145,10 @@ nextTick(() => {
 
 const { shown, note, bestElsewhere, isVisible } = useScreenPrices(
   toRef(props, "config"),
+);
+
+const ritual = computed(() =>
+  shown.value?.type === "ritual" ? shown.value : null,
 );
 
 watch(isVisible, (value) => {
@@ -158,6 +190,57 @@ watch(isVisible, (value) => {
   justify-content: center;
   border: 3px solid theme("colors.gray.500");
   border-radius: 2px;
+}
+
+/* The items can be others by now */
+.old {
+  opacity: 0.3;
+}
+
+.ritual {
+  position: absolute;
+  color: theme("colors.gray.200");
+  outline: 3px solid currentColor;
+  animation: appear 0.25s ease-out;
+}
+
+.checking {
+  color: theme("colors.blue.300");
+}
+
+.found {
+  color: theme("colors.green.400");
+}
+
+.nothing {
+  color: theme("colors.orange.400");
+}
+
+/* Right of the window of the game, which is a bit wider than the grid */
+.status {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 4.6vh);
+  width: max-content;
+  max-width: 28vh;
+  padding: 1vh 1.6vh;
+  background: rgba(0, 0, 0, 0.9);
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  font-size: 2.4vh;
+  font-weight: bold;
+  line-height: 1.3;
+}
+
+.new_page {
+  color: theme("colors.blue.300");
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
 }
 
 .price {
@@ -226,7 +309,8 @@ watch(isVisible, (value) => {
   top: 1.5rem;
   left: 50%;
   transform: translateX(-50%);
-  padding: 0.5rem 1rem;
+  padding: 1vh 2vh;
   color: theme("colors.gray.100");
+  font-size: 2vh;
 }
 </style>
